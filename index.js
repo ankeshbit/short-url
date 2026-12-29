@@ -159,13 +159,13 @@ async function startServer() {
     }
 
     const app = createApp();
-    const server = app.listen(PORT, () => {
+    const server = app.listen(PORT, (err) => {
+        if (err) {
+            console.error(`Failed to start server on port ${PORT}:`, err.message || err);
+            connector.disconnectNeon().finally(() => process.exit(1));
+            return;
+        }
         console.log(`Server started at port ${PORT}`);
-    });
-
-    server.on("error", (err) => {
-        console.error(`Failed to start server on port ${PORT}:`, err.message || err);
-        connector.disconnectNeon().finally(() => process.exit(1));
     });
 
     let isShuttingDown = false;

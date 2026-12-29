@@ -1,6 +1,9 @@
+const THEME_STORAGE_KEY = "linkly-theme";
+
 const state = {
     offset: 0,
     limit: 10,
+    hasMore: false,
     links: [],
     activeShortId: null,
 };
@@ -126,7 +129,7 @@ function renderLinks() {
             l.redirectURL.toLowerCase().includes(query)
     );
 
-    els.linksTbody.innerHTML = "";
+    els.linksTbody.textContent = "";
     els.linksEmpty.classList.toggle("hidden", filtered.length > 0);
 
     for (const item of filtered) {
@@ -134,41 +137,85 @@ function renderLinks() {
         const tr = document.createElement("tr");
         tr.className = "hover:bg-light-surface-container-low/60 dark:hover:bg-[#1F1F26]/60";
 
-        tr.innerHTML = `
-          <td class="py-3 px-4 font-mono text-xs">
-            <a href="${item.shortUrl}" target="_blank" rel="noopener" class="text-light-primary dark:text-[#BDC2FF] hover:underline font-medium">${item.shortId}</a>
-          </td>
-          <td class="py-3 px-4 max-w-xs truncate text-light-on-surface-variant dark:text-[#A1A1AA]" title="${item.redirectURL}">
-            ${item.redirectURL}
-          </td>
-          <td class="py-3 px-4 font-mono text-xs font-medium">${item.totalClicks}</td>
-          <td class="py-3 px-4">
-            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                expired
-                    ? "bg-light-error-container text-light-on-error-container"
-                    : "bg-success-container text-on-success-container"
-            }">${expired ? "Expired" : "Active"}</span>
-          </td>
-          <td class="py-3 px-4 text-right space-x-1 whitespace-nowrap">
-            <button data-action="copy" data-url="${item.shortUrl}" class="px-2 py-1 rounded text-xs border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-surface-container-low dark:hover:bg-[#27272F]">Copy</button>
-            <button data-action="analytics" data-id="${item.shortId}" class="px-2 py-1 rounded text-xs border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-surface-container-low dark:hover:bg-[#27272F]">Analytics</button>
-            <button data-action="delete" data-id="${item.shortId}" class="px-2 py-1 rounded text-xs text-light-error border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-error-container/50">Delete</button>
-          </td>
-        `;
+        const tdShort = document.createElement("td");
+        tdShort.className = "py-3 px-4 font-mono text-xs";
+        const shortLink = document.createElement("a");
+        shortLink.setAttribute("href", item.shortUrl || "");
+        shortLink.setAttribute("target", "_blank");
+        shortLink.setAttribute("rel", "noopener");
+        shortLink.className = "text-light-primary dark:text-[#BDC2FF] hover:underline font-medium";
+        shortLink.textContent = item.shortId || "";
+        tdShort.appendChild(shortLink);
+
+        const tdDest = document.createElement("td");
+        tdDest.className = "py-3 px-4 max-w-xs truncate text-light-on-surface-variant dark:text-[#A1A1AA]";
+        tdDest.setAttribute("title", item.redirectURL || "");
+        tdDest.textContent = item.redirectURL || "";
+
+        const tdClicks = document.createElement("td");
+        tdClicks.className = "py-3 px-4 font-mono text-xs font-medium";
+        tdClicks.textContent = String(item.totalClicks ?? 0);
+
+        const tdStatus = document.createElement("td");
+        tdStatus.className = "py-3 px-4";
+        const statusBadge = document.createElement("span");
+        statusBadge.className = `inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+            expired
+                ? "bg-light-error-container text-light-on-error-container"
+                : "bg-success-container text-on-success-container"
+        }`;
+        statusBadge.textContent = expired ? "Expired" : "Active";
+        tdStatus.appendChild(statusBadge);
+
+        const tdActions = document.createElement("td");
+        tdActions.className = "py-3 px-4 text-right space-x-1 whitespace-nowrap";
+
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.setAttribute("data-action", "copy");
+        copyBtn.setAttribute("data-url", item.shortUrl || "");
+        copyBtn.className = "px-2 py-1 rounded text-xs border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-surface-container-low dark:hover:bg-[#27272F]";
+        copyBtn.textContent = "Copy";
+
+        const analyticsBtn = document.createElement("button");
+        analyticsBtn.type = "button";
+        analyticsBtn.setAttribute("data-action", "analytics");
+        analyticsBtn.setAttribute("data-id", item.shortId || "");
+        analyticsBtn.className = "px-2 py-1 rounded text-xs border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-surface-container-low dark:hover:bg-[#27272F]";
+        analyticsBtn.textContent = "Analytics";
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.setAttribute("data-action", "delete");
+        deleteBtn.setAttribute("data-id", item.shortId || "");
+        deleteBtn.className = "px-2 py-1 rounded text-xs text-light-error border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-error-container/50";
+        deleteBtn.textContent = "Delete";
+
+        tdActions.appendChild(copyBtn);
+        tdActions.appendChild(analyticsBtn);
+        tdActions.appendChild(deleteBtn);
+
+        tr.appendChild(tdShort);
+        tr.appendChild(tdDest);
+        tr.appendChild(tdClicks);
+        tr.appendChild(tdStatus);
+        tr.appendChild(tdActions);
         els.linksTbody.appendChild(tr);
     }
 
     els.paginationInfo.textContent = `Showing ${filtered.length} link(s) (offset ${state.offset})`;
     els.prevPageBtn.disabled = state.offset === 0;
-    els.nextPageBtn.disabled = state.links.length < state.limit;
+    els.nextPageBtn.disabled = !state.hasMore;
 }
 
 async function loadLinks() {
     try {
-        const res = await fetch(`/url?limit=${state.limit}&offset=${state.offset}`);
+        const res = await fetch(`/url?limit=${state.limit + 1}&offset=${state.offset}`);
         if (!res.ok) throw new Error("Failed to load links");
         const data = await res.json();
-        state.links = data.urls || [];
+        const rawLinks = data.urls || [];
+        state.hasMore = rawLinks.length > state.limit;
+        state.links = rawLinks.slice(0, state.limit);
         renderLinks();
     } catch (err) {
         showToast(err.message || "Could not fetch links");
@@ -272,12 +319,16 @@ els.linksTbody.addEventListener("click", async (e) => {
     } else if (action === "delete") {
         const id = btn.dataset.id;
         if (!confirm(`Delete short link /${id}?`)) return;
-        const res = await fetch(`/url/${encodeURIComponent(id)}`, { method: "DELETE" });
-        if (res.ok) {
+        try {
+            const res = await fetch(`/url/${encodeURIComponent(id)}`, { method: "DELETE" });
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.error || "Failed to delete link");
+            }
             showToast(`Deleted /${id}`);
             await loadLinks();
-        } else {
-            showToast("Failed to delete link");
+        } catch (err) {
+            showToast(err.message || "Failed to delete link");
         }
     }
 });
@@ -306,9 +357,20 @@ els.nextPageBtn.addEventListener("click", () => {
     loadLinks();
 });
 
+function initTheme() {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    const prefersDark =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const useDark = saved ? saved === "dark" : prefersDark;
+    document.documentElement.classList.toggle("dark", useDark);
+}
+
 els.themeToggle.addEventListener("click", () => {
-    document.documentElement.classList.toggle("dark");
+    const isDark = document.documentElement.classList.toggle("dark");
+    localStorage.setItem(THEME_STORAGE_KEY, isDark ? "dark" : "light");
 });
 
+initTheme();
 checkHealth();
 loadLinks();

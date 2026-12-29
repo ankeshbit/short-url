@@ -58,7 +58,36 @@ function validateAndNormalizeUrl(rawUrl) {
         return { valid: false, error: "URL must include a valid hostname" };
     }
 
+    if (!isValidHostname(parsed.hostname)) {
+        return { valid: false, error: "URL hostname contains invalid characters" };
+    }
+
     return { valid: true, url: parsed.toString() };
+}
+
+/**
+ * Validates a parsed URL hostname (allows IPv6 literals, IPv4, localhost, and punycode/ASCII domains).
+ */
+function isValidHostname(hostname) {
+    if (hostname.startsWith("[") && hostname.endsWith("]")) {
+        const inner = hostname.slice(1, -1);
+        return /^[0-9a-fA-F:.]+$/.test(inner);
+    }
+
+    const normalized = hostname.endsWith(".") ? hostname.slice(0, -1) : hostname;
+    if (!normalized || normalized.length > 253) {
+        return false;
+    }
+
+    const labels = normalized.split(".");
+    return labels.every(
+        (label) =>
+            label.length >= 1 &&
+            label.length <= 63 &&
+            /^[a-zA-Z0-9-]+$/.test(label) &&
+            !label.startsWith("-") &&
+            !label.endsWith("-")
+    );
 }
 
 /**

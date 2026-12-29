@@ -47,12 +47,17 @@ describe("LRUCache", () => {
 });
 
 describe("URL utilities", () => {
-    it("validates http and https URLs and rejects unsafe schemes", () => {
+    it("validates http and https URLs and rejects unsafe schemes or invalid hostnames", () => {
         assert.equal(validateAndNormalizeUrl("https://example.com/path").valid, true);
         assert.equal(validateAndNormalizeUrl("http://localhost:3000").valid, true);
+        assert.equal(validateAndNormalizeUrl("http://127.0.0.1:8080/test").valid, true);
+        assert.equal(validateAndNormalizeUrl("http://[::1]:8080/test").valid, true);
+        assert.equal(validateAndNormalizeUrl("https://münchen.de/").valid, true);
         assert.equal(validateAndNormalizeUrl("").valid, false);
         assert.equal(validateAndNormalizeUrl("not-a-url").valid, false);
         assert.equal(validateAndNormalizeUrl("javascript:alert(1)").valid, false);
+        assert.equal(validateAndNormalizeUrl('https://a"b.com/').valid, false);
+        assert.equal(validateAndNormalizeUrl("https://a`b.com/").valid, false);
         assert.equal(validateAndNormalizeUrl("https://" + "a".repeat(2050)).valid, false);
     });
 

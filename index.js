@@ -61,7 +61,9 @@ function createApp() {
     app.use(express.json({ limit: "16kb" }));
     app.use(express.urlencoded({ extended: false, limit: "16kb" }));
 
-    app.get("/", (req, res) => {
+    app.use(express.static(path.join(__dirname, "public")));
+
+    app.get("/api", (req, res) => {
         res.json({
             name: "Link URL Shortener",
             status: "ok",

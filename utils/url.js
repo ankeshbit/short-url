@@ -1,7 +1,15 @@
 const crypto = require("node:crypto");
 
 const BASE62_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const RESERVED_IDS = new Set(["url", "health", "favicon.ico", "robots.txt"]);
+const RESERVED_IDS = new Set([
+    "url",
+    "api",
+    "health",
+    "favicon.ico",
+    "robots.txt",
+    "index.html",
+    "app.js",
+]);
 const CUSTOM_ID_REGEX = /^[a-zA-Z0-9_-]{3,32}$/;
 const MAX_URL_LENGTH = 2048;
 

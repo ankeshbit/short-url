@@ -285,11 +285,15 @@ describe("Express API endpoints", () => {
         assert.equal(data.analytics.length, 2);
     });
 
-    it("GET / returns API info, /favicon.ico returns 204, and /health reports DB status", async () => {
+    it("GET / serves dashboard HTML, /api returns API info, /favicon.ico returns 204, and /health reports DB status", async () => {
         const root = await fetch(`${baseUrl}/`);
         assert.equal(root.status, 200);
-        const rootBody = await root.json();
-        assert.equal(rootBody.status, "ok");
+        assert.match(root.headers.get("content-type") || "", /text\/html/);
+
+        const api = await fetch(`${baseUrl}/api`);
+        assert.equal(api.status, 200);
+        const apiBody = await api.json();
+        assert.equal(apiBody.status, "ok");
 
         const fav = await fetch(`${baseUrl}/favicon.ico`);
         assert.equal(fav.status, 204);

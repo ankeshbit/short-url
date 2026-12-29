@@ -84,7 +84,7 @@ function isValidHostname(hostname) {
         (label) =>
             label.length >= 1 &&
             label.length <= 63 &&
-            /^[a-zA-Z0-9-]+$/.test(label) &&
+            /^[a-zA-Z0-9_-]+$/.test(label) &&
             !label.startsWith("-") &&
             !label.endsWith("-")
     );

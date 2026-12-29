@@ -53,6 +53,7 @@ describe("URL utilities", () => {
         assert.equal(validateAndNormalizeUrl("http://127.0.0.1:8080/test").valid, true);
         assert.equal(validateAndNormalizeUrl("http://[::1]:8080/test").valid, true);
         assert.equal(validateAndNormalizeUrl("https://münchen.de/").valid, true);
+        assert.equal(validateAndNormalizeUrl("https://my_bucket.s3.amazonaws.com/a").valid, true);
         assert.equal(validateAndNormalizeUrl("").valid, false);
         assert.equal(validateAndNormalizeUrl("not-a-url").valid, false);
         assert.equal(validateAndNormalizeUrl("javascript:alert(1)").valid, false);

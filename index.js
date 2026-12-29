@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const express = require("express");
-const { connectToNeon, disconnectNeon, isConnected } = require("./connector");
+const connector = require("./connector");
 const urlRoute = require("./routes/url");
 const { handleRedirect } = require("./controllers/url");
 
@@ -11,6 +11,32 @@ if (fs.existsSync(envPath) && typeof process.loadEnvFile === "function") {
 }
 
 const PORT = Number(process.env.PORT) || 8001;
+const MAX_DB_CONNECT_RETRIES = 5;
+
+const DB_UNAVAILABLE_CODES = new Set([
+    "ECONNREFUSED",
+    "ECONNRESET",
+    "ETIMEDOUT",
+    "ENOTFOUND",
+    "EHOSTUNREACH",
+    "57P01",
+    "57P02",
+    "57P03",
+    "08000",
+    "08003",
+    "08006",
+]);
+
+function isDatabaseUnavailableError(err) {
+    if (!err) return false;
+    if (DB_UNAVAILABLE_CODES.has(err.code)) return true;
+    const msg = typeof err.message === "string" ? err.message.toLowerCase() : "";
+    return (
+        msg.includes("timeout") ||
+        msg.includes("connection terminated") ||
+        msg.includes("database pool has not been initialized")
+    );
+}
 
 function createApp() {
     const app = express();
@@ -50,8 +76,8 @@ function createApp() {
         });
     });
 
-    app.get("/health", (req, res) => {
-        const dbConnected = isConnected();
+    app.get("/health", async (req, res) => {
+        const dbConnected = await connector.isConnected();
         res.status(dbConnected ? 200 : 503).json({
             status: dbConnected ? "ok" : "degraded",
             db: dbConnected ? "connected" : "disconnected",
@@ -70,14 +96,50 @@ function createApp() {
     });
 
     app.use((err, req, res, next) => {
+        if (res.headersSent) {
+            return next(err);
+        }
+
         if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
             return res.status(400).json({ error: "Invalid JSON payload" });
         }
+
+        const statusCode = err.status || err.statusCode;
+        if (typeof statusCode === "number" && statusCode >= 400 && statusCode < 500) {
+            return res.status(statusCode).json({ error: err.message || "Bad request" });
+        }
+
+        if (isDatabaseUnavailableError(err)) {
+            console.error("Database unavailable:", err);
+            res.set("Retry-After", "5");
+            return res.status(503).json({ error: "Database temporarily unavailable" });
+        }
+
         console.error("Unhandled server error:", err);
         return res.status(500).json({ error: "Internal server error" });
     });
 
     return app;
+}
+
+async function connectWithRetry(databaseUrl, maxAttempts = MAX_DB_CONNECT_RETRIES) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+            await connector.connectToNeon(databaseUrl);
+            console.log("Neon Postgres is connected successfully");
+            return;
+        } catch (error) {
+            console.error(
+                `Neon Postgres connection attempt ${attempt}/${maxAttempts} failed:`,
+                error.message || error
+            );
+            if (attempt === maxAttempts) {
+                throw error;
+            }
+            const delayMs = attempt * 1000;
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+    }
 }
 
 async function startServer() {
@@ -90,10 +152,9 @@ async function startServer() {
     }
 
     try {
-        await connectToNeon(databaseUrl);
-        console.log("Neon Postgres is connected successfully");
+        await connectWithRetry(databaseUrl);
     } catch (error) {
-        console.error("Neon Postgres connection failed:", error);
+        console.error("Neon Postgres connection failed after retries:", error);
         process.exit(1);
     }
 
@@ -102,16 +163,44 @@ async function startServer() {
         console.log(`Server started at port ${PORT}`);
     });
 
-    const shutdown = async (signal) => {
+    server.on("error", (err) => {
+        console.error(`Failed to start server on port ${PORT}:`, err.message || err);
+        connector.disconnectNeon().finally(() => process.exit(1));
+    });
+
+    let isShuttingDown = false;
+    const shutdown = async (signal, exitCode = 0) => {
+        if (isShuttingDown) return;
+        isShuttingDown = true;
+
         console.log(`Received ${signal}, shutting down gracefully...`);
+        const forceTimer = setTimeout(() => {
+            console.error("Forced shutdown after 10s timeout");
+            process.exit(exitCode || 1);
+        }, 10_000);
+        if (typeof forceTimer.unref === "function") {
+            forceTimer.unref();
+        }
+
         server.close(async () => {
-            await disconnectNeon();
-            process.exit(0);
+            try {
+                await connector.disconnectNeon();
+            } finally {
+                clearTimeout(forceTimer);
+                process.exit(exitCode);
+            }
         });
     };
 
-    process.on("SIGINT", () => shutdown("SIGINT"));
-    process.on("SIGTERM", () => shutdown("SIGTERM"));
+    process.on("SIGINT", () => shutdown("SIGINT", 0));
+    process.on("SIGTERM", () => shutdown("SIGTERM", 0));
+    process.on("unhandledRejection", (reason) => {
+        console.error("Unhandled promise rejection:", reason);
+    });
+    process.on("uncaughtException", (err) => {
+        console.error("Uncaught exception:", err);
+        shutdown("uncaughtException", 1);
+    });
 
     return server;
 }
@@ -120,4 +209,4 @@ if (require.main === module) {
     startServer();
 }
 
-module.exports = { createApp, startServer };
+module.exports = { createApp, startServer, connectWithRetry };

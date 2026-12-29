@@ -2,6 +2,7 @@ const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 
+const connector = require("../connector");
 const URLModel = require("../models/url");
 const { LRUCache } = require("../utils/cache");
 const {
@@ -101,6 +102,7 @@ describe("Express API endpoints", () => {
     let origGetAnalytics;
     let origListUrls;
     let origDeleteShortUrl;
+    let origIsConnected;
 
     beforeEach(async () => {
         urlCache.clear();
@@ -110,6 +112,7 @@ describe("Express API endpoints", () => {
         origGetAnalytics = URLModel.getAnalytics;
         origListUrls = URLModel.listUrls;
         origDeleteShortUrl = URLModel.deleteShortUrl;
+        origIsConnected = connector.isConnected;
         ({ server, baseUrl } = await startTestServer());
     });
 
@@ -120,6 +123,7 @@ describe("Express API endpoints", () => {
         URLModel.getAnalytics = origGetAnalytics;
         URLModel.listUrls = origListUrls;
         URLModel.deleteShortUrl = origDeleteShortUrl;
+        connector.isConnected = origIsConnected;
         await new Promise((resolve) => server.close(resolve));
     });
 
@@ -292,5 +296,66 @@ describe("Express API endpoints", () => {
 
         const health = await fetch(`${baseUrl}/health`);
         assert.equal(health.status, 503);
+    });
+
+    it("returns 404 when shortId contains a NUL byte", async () => {
+        const redir = await fetch(`${baseUrl}/abc%00def`, { redirect: "manual" });
+        assert.equal(redir.status, 404);
+
+        const analytics = await fetch(`${baseUrl}/url/analytics/abc%00def`);
+        assert.equal(analytics.status, 404);
+
+        const del = await fetch(`${baseUrl}/url/abc%00def`, { method: "DELETE" });
+        assert.equal(del.status, 404);
+    });
+
+    it("rejects non-number/non-string expiresIn with 400 and caps list offset", async () => {
+        for (const badExp of [true, [60], { seconds: 60 }]) {
+            const res = await fetch(`${baseUrl}/url`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ url: "https://example.com", expiresIn: badExp }),
+            });
+            assert.equal(res.status, 400);
+        }
+
+        let capturedOffset = null;
+        URLModel.listUrls = async ({ offset }) => {
+            capturedOffset = offset;
+            return [];
+        };
+
+        const listRes = await fetch(`${baseUrl}/url?offset=1e30`);
+        assert.equal(listRes.status, 200);
+        const listData = await listRes.json();
+        assert.equal(capturedOffset, Number.MAX_SAFE_INTEGER);
+        assert.equal(listData.offset, Number.MAX_SAFE_INTEGER);
+    });
+
+    it("recovers /health when database reconnects and returns 503 Retry-After on DB outage", async () => {
+        connector.isConnected = async () => false;
+        const downHealth = await fetch(`${baseUrl}/health`);
+        assert.equal(downHealth.status, 503);
+
+        connector.isConnected = async () => true;
+        const upHealth = await fetch(`${baseUrl}/health`);
+        assert.equal(upHealth.status, 200);
+
+        URLModel.findAndRecordVisit = async () => {
+            const err = new Error("connect ECONNREFUSED");
+            err.code = "ECONNREFUSED";
+            throw err;
+        };
+        const dbDownRes = await fetch(`${baseUrl}/someid`, { redirect: "manual" });
+        assert.equal(dbDownRes.status, 503);
+        assert.equal(dbDownRes.headers.get("retry-after"), "5");
+
+        URLModel.findAndRecordVisit = async () => {
+            const err = new Error("Unprocessable entity");
+            err.status = 422;
+            throw err;
+        };
+        const clientErrRes = await fetch(`${baseUrl}/otherid`, { redirect: "manual" });
+        assert.equal(clientErrRes.status, 422);
     });
 });

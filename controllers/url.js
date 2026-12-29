@@ -23,6 +23,13 @@ function parseExpiration(expiresIn) {
         return { valid: true, expiresAt: null, expiresAtMs: null };
     }
 
+    if (typeof expiresIn !== "number" && typeof expiresIn !== "string") {
+        return {
+            valid: false,
+            error: "expiresIn must be a number or string representing seconds",
+        };
+    }
+
     const seconds = Number(expiresIn);
     if (!Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_EXPIRES_IN_SECONDS) {
         return {
@@ -112,6 +119,9 @@ async function handleGenerateShortURL(req, res) {
 
 async function handleRedirect(req, res) {
     const { shortId } = req.params;
+    if (!shortId || shortId.includes("\0")) {
+        return res.status(404).json({ error: "Short URL not found" });
+    }
     const now = Date.now();
 
     const cached = urlCache.get(shortId);
@@ -150,6 +160,9 @@ async function handleRedirect(req, res) {
 
 async function handleGetAnalytics(req, res) {
     const { shortId } = req.params;
+    if (!shortId || shortId.includes("\0")) {
+        return res.status(404).json({ error: "Short URL not found" });
+    }
 
     const data = await URL.getAnalytics(shortId);
 
@@ -168,7 +181,7 @@ async function handleListUrls(req, res) {
         ? Math.min(Math.max(Math.trunc(rawLimit), 1), 100)
         : 20;
     const offset = Number.isFinite(rawOffset)
-        ? Math.max(Math.trunc(rawOffset), 0)
+        ? Math.min(Math.max(Math.trunc(rawOffset), 0), Number.MAX_SAFE_INTEGER)
         : 0;
 
     const items = await URL.listUrls({ limit, offset });
@@ -185,6 +198,9 @@ async function handleListUrls(req, res) {
 
 async function handleDeleteShortURL(req, res) {
     const { shortId } = req.params;
+    if (!shortId || shortId.includes("\0")) {
+        return res.status(404).json({ error: "Short URL not found" });
+    }
     const deleted = await URL.deleteShortUrl(shortId);
 
     if (!deleted) {

@@ -3,7 +3,6 @@ const path = require("node:path");
 const { Pool } = require("pg");
 
 let pool = null;
-let connected = false;
 
 function buildPoolConfig(connectionString) {
     if (!connectionString) {
@@ -20,15 +19,17 @@ function buildPoolConfig(connectionString) {
         connectionString,
         max: 20,
         idleTimeoutMillis: 30_000,
-        connectionTimeoutMillis: 5_000,
+        connectionTimeoutMillis: 10_000,
+        query_timeout: 10_000,
+        keepAlive: true,
         ssl: isLocal ? false : { rejectUnauthorized: false },
     };
 }
 
-async function ensureSchema() {
+async function ensureSchema(targetPool = getPool()) {
     const schemaPath = path.join(__dirname, "schema.sql");
     const sql = fs.readFileSync(schemaPath, "utf8");
-    await getPool().query(sql);
+    await targetPool.query(sql);
 }
 
 async function connectToNeon(connectionString) {
@@ -39,15 +40,18 @@ async function connectToNeon(connectionString) {
     const nextPool = new Pool(buildPoolConfig(connectionString));
     nextPool.on("error", (err) => {
         console.error("Unexpected Neon Postgres pool error:", err);
-        connected = false;
     });
 
-    await nextPool.query("SELECT 1");
-    pool = nextPool;
-    connected = true;
-
-    await ensureSchema();
-    return pool;
+    try {
+        await nextPool.query("SELECT 1");
+        await ensureSchema(nextPool);
+        pool = nextPool;
+        return pool;
+    } catch (err) {
+        pool = null;
+        await nextPool.end().catch(() => {});
+        throw err;
+    }
 }
 
 function getPool() {
@@ -61,15 +65,22 @@ async function query(text, params = []) {
     return getPool().query(text, params);
 }
 
-function isConnected() {
-    return connected && pool !== null;
+async function isConnected() {
+    if (!pool) {
+        return false;
+    }
+    try {
+        await pool.query("SELECT 1");
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 async function disconnectNeon() {
     if (pool) {
         const current = pool;
         pool = null;
-        connected = false;
         await current.end();
     }
 }

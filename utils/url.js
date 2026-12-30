@@ -4,6 +4,8 @@ const BASE62_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS
 const RESERVED_IDS = new Set([
     "url",
     "api",
+    "dashboard",
+    "dashboard.html",
     "health",
     "favicon.ico",
     "robots.txt",

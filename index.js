@@ -79,6 +79,10 @@ function createApp() {
 
     app.use(express.static(path.join(__dirname, "public")));
 
+    app.get("/dashboard", (req, res) => {
+        res.sendFile(path.join(__dirname, "public", "dashboard.html"));
+    });
+
     app.get("/api", (req, res) => {
         res.json({
             name: "Link URL Shortener",

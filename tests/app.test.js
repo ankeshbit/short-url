@@ -265,10 +265,14 @@ describe("Express API endpoints", () => {
         assert.equal(data.analytics.length, 2);
     });
 
-    it("GET / serves dashboard HTML, /api returns API info, /favicon.ico returns 204, and /health reports DB status", async () => {
+    it("GET / serves landing HTML, /dashboard serves dashboard HTML, /api returns API info, /favicon.ico returns 204, and /health reports DB status", async () => {
         const root = await fetch(`${baseUrl}/`);
         assert.equal(root.status, 200);
         assert.match(root.headers.get("content-type") || "", /text\/html/);
+
+        const dashboard = await fetch(`${baseUrl}/dashboard`);
+        assert.equal(dashboard.status, 200);
+        assert.match(dashboard.headers.get("content-type") || "", /text\/html/);
 
         const api = await fetch(`${baseUrl}/api`);
         assert.equal(api.status, 200);

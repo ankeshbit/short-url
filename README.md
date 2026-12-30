@@ -46,4 +46,4 @@ Fast URL shortener built with Express 5, Neon Postgres, and a browser-local **My
 2. Add the following **Environment Variables** in Project Settings:
    - `DATABASE_URL` — your Neon pooled Postgres connection string (`-pooler` endpoint with `?sslmode=require`).
    - `BASE_URL` — your public Vercel URL (e.g. `https://your-app.vercel.app`) so generated short links use your canonical domain.
-3. Deploy. Vercel serves `public/` static assets automatically and routes API and short-link redirects through [api/index.js](api/index.js) via [vercel.json](vercel.json).
+3. Deploy. Vercel serves `public/` static assets automatically and runs [index.js](index.js) as a zero-config Express backend.

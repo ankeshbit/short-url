@@ -61,6 +61,22 @@ function createApp() {
     app.use(express.json({ limit: "16kb" }));
     app.use(express.urlencoded({ extended: false, limit: "16kb" }));
 
+    if (process.env.VERCEL) {
+        app.use(async (req, res, next) => {
+            try {
+                await connector.connectToNeon(process.env.DATABASE_URL);
+                return next();
+            } catch (err) {
+                console.error("Vercel DB connection failed:", err.message || err);
+                if (req.path === "/health") {
+                    return next();
+                }
+                res.set("Retry-After", "5");
+                return res.status(503).json({ error: "Database temporarily unavailable" });
+            }
+        });
+    }
+
     app.use(express.static(path.join(__dirname, "public")));
 
     app.get("/api", (req, res) => {
@@ -205,8 +221,13 @@ async function startServer() {
     return server;
 }
 
+const app = createApp();
+app.createApp = createApp;
+app.startServer = startServer;
+app.connectWithRetry = connectWithRetry;
+
 if (require.main === module) {
     startServer();
 }
 
-module.exports = { createApp, startServer, connectWithRetry };
+module.exports = app;

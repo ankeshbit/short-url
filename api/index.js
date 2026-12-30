@@ -1,24 +1,51 @@
 const { createApp } = require("../index");
 const { connectToNeon } = require("../connector");
 
-const app = createApp();
+let app;
+
+function getApp() {
+    if (!app) {
+        app = createApp();
+    }
+    return app;
+}
 
 module.exports = async function handler(req, res) {
     try {
-        await connectToNeon(process.env.DATABASE_URL);
+        try {
+            await connectToNeon(process.env.DATABASE_URL);
+        } catch (err) {
+            console.error("Vercel DB connection failed:", err.message || err);
+            if (!req.url || !req.url.startsWith("/health")) {
+                res.statusCode = 503;
+                res.setHeader("Retry-After", "5");
+                res.setHeader("Content-Type", "application/json");
+                return res.end(
+                    JSON.stringify({ error: "Database temporarily unavailable" })
+                );
+            }
+        }
+
+        const expressApp = getApp();
+        return await new Promise((resolve, reject) => {
+            res.once("finish", resolve);
+            res.once("close", resolve);
+            expressApp(req, res, (err) => {
+                if (err) reject(err);
+                else resolve();
+            });
+        });
     } catch (err) {
-        console.error("Vercel DB connection failed:", err.message || err);
-        if (!req.url || !req.url.startsWith("/health")) {
-            res.statusCode = 503;
-            res.setHeader("Retry-After", "5");
+        console.error("Vercel function error:", err);
+        if (!res.headersSent) {
+            res.statusCode = 500;
             res.setHeader("Content-Type", "application/json");
-            return res.end(JSON.stringify({ error: "Database temporarily unavailable" }));
+            res.end(
+                JSON.stringify({
+                    error: "Internal server error",
+                    detail: err.message || "Unknown error",
+                })
+            );
         }
     }
-
-    return new Promise((resolve) => {
-        res.once("finish", resolve);
-        res.once("close", resolve);
-        app(req, res);
-    });
 };

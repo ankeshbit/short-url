@@ -3,6 +3,7 @@ const path = require("node:path");
 const { Pool } = require("pg");
 
 let pool = null;
+let connectingPromise = null;
 
 function buildPoolConfig(connectionString) {
     if (!connectionString) {
@@ -37,21 +38,31 @@ async function connectToNeon(connectionString) {
         return pool;
     }
 
-    const nextPool = new Pool(buildPoolConfig(connectionString));
-    nextPool.on("error", (err) => {
-        console.error("Unexpected Neon Postgres pool error:", err);
-    });
-
-    try {
-        await nextPool.query("SELECT 1");
-        await ensureSchema(nextPool);
-        pool = nextPool;
-        return pool;
-    } catch (err) {
-        pool = null;
-        await nextPool.end().catch(() => {});
-        throw err;
+    if (connectingPromise) {
+        return connectingPromise;
     }
+
+    connectingPromise = (async () => {
+        const nextPool = new Pool(buildPoolConfig(connectionString));
+        nextPool.on("error", (err) => {
+            console.error("Unexpected Neon Postgres pool error:", err);
+        });
+
+        try {
+            await nextPool.query("SELECT 1");
+            await ensureSchema(nextPool);
+            pool = nextPool;
+            return pool;
+        } catch (err) {
+            pool = null;
+            await nextPool.end().catch(() => {});
+            throw err;
+        } finally {
+            connectingPromise = null;
+        }
+    })();
+
+    return connectingPromise;
 }
 
 function getPool() {

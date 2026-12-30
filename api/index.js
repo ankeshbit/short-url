@@ -8,14 +8,17 @@ module.exports = async function handler(req, res) {
         await connectToNeon(process.env.DATABASE_URL);
     } catch (err) {
         console.error("Vercel DB connection failed:", err.message || err);
-        if (req.url && req.url.startsWith("/health")) {
-            return app(req, res);
+        if (!req.url || !req.url.startsWith("/health")) {
+            res.statusCode = 503;
+            res.setHeader("Retry-After", "5");
+            res.setHeader("Content-Type", "application/json");
+            return res.end(JSON.stringify({ error: "Database temporarily unavailable" }));
         }
-        res.statusCode = 503;
-        res.setHeader("Retry-After", "5");
-        res.setHeader("Content-Type", "application/json");
-        return res.end(JSON.stringify({ error: "Database temporarily unavailable" }));
     }
 
-    return app(req, res);
+    return new Promise((resolve) => {
+        res.once("finish", resolve);
+        res.once("close", resolve);
+        app(req, res);
+    });
 };

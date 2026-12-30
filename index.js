@@ -226,7 +226,7 @@ app.createApp = createApp;
 app.startServer = startServer;
 app.connectWithRetry = connectWithRetry;
 
-if (require.main === module) {
+if (require.main === module && !process.env.VERCEL) {
     startServer();
 }
 

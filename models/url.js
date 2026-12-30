@@ -92,37 +92,9 @@ async function getAnalytics(shortId, limit = 1000) {
     };
 }
 
-async function listUrls({ limit = 20, offset = 0 } = {}) {
-    const result = await db.query(
-        `SELECT short_id, redirect_url, click_count, expires_at, created_at
-         FROM urls
-         ORDER BY created_at DESC
-         LIMIT $1 OFFSET $2`,
-        [limit, offset]
-    );
-
-    return result.rows.map((row) => ({
-        shortId: row.short_id,
-        redirectURL: row.redirect_url,
-        totalClicks: row.click_count,
-        expiresAt: row.expires_at,
-        createdAt: row.created_at,
-    }));
-}
-
-async function deleteShortUrl(shortId) {
-    const result = await db.query(
-        `DELETE FROM urls WHERE short_id = $1 RETURNING short_id`,
-        [shortId]
-    );
-    return result.rowCount > 0;
-}
-
 module.exports = {
     createShortUrl,
     recordVisit,
     findAndRecordVisit,
     getAnalytics,
-    listUrls,
-    deleteShortUrl,
 };

@@ -47,7 +47,7 @@ function createApp() {
     app.use((req, res, next) => {
         const allowedOrigin = process.env.CORS_ORIGIN || "*";
         res.set("Access-Control-Allow-Origin", allowedOrigin);
-        res.set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+        res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
         res.set("Access-Control-Allow-Headers", "Content-Type");
         res.set("X-Content-Type-Options", "nosniff");
         res.set("Referrer-Policy", "no-referrer-when-downgrade");
@@ -69,9 +69,7 @@ function createApp() {
             status: "ok",
             endpoints: {
                 shorten: "POST /url",
-                list: "GET /url",
                 analytics: "GET /url/analytics/:shortId",
-                delete: "DELETE /url/:shortId",
                 redirect: "GET /:shortId",
                 health: "GET /health",
             },

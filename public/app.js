@@ -1,4 +1,5 @@
 const THEME_STORAGE_KEY = "linkly-theme";
+const LINKS_STORAGE_KEY = "linkly-my-links";
 
 const state = {
     offset: 0,
@@ -52,6 +53,50 @@ const els = {
     anLastVisit: document.getElementById("an-last-visit"),
     anVisitsList: document.getElementById("an-visits-list"),
 };
+
+function safeStorageGet(key) {
+    try {
+        return window.localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function safeStorageSet(key, value) {
+    try {
+        window.localStorage.setItem(key, value);
+    } catch {
+        // Ignore storage errors (private mode / blocked storage)
+    }
+}
+
+function getMyLinkIds() {
+    const raw = safeStorageGet(LINKS_STORAGE_KEY);
+    if (!raw) return [];
+    try {
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter((id) => typeof id === "string" && id.trim().length > 0);
+    } catch {
+        return [];
+    }
+}
+
+function saveMyLinkIds(ids) {
+    safeStorageSet(LINKS_STORAGE_KEY, JSON.stringify(ids));
+}
+
+function addMyLinkId(shortId) {
+    const existing = getMyLinkIds().filter((id) => id !== shortId);
+    existing.unshift(shortId);
+    saveMyLinkIds(existing);
+}
+
+function removeMyLinkId(shortId) {
+    const remaining = getMyLinkIds().filter((id) => id !== shortId);
+    saveMyLinkIds(remaining);
+    return remaining;
+}
 
 function showToast(message) {
     els.toast.textContent = message;
@@ -126,74 +171,84 @@ function renderLinks() {
         (l) =>
             !query ||
             l.shortId.toLowerCase().includes(query) ||
-            l.redirectURL.toLowerCase().includes(query)
+            (l.redirectURL && l.redirectURL.toLowerCase().includes(query))
     );
 
     els.linksTbody.textContent = "";
     els.linksEmpty.classList.toggle("hidden", filtered.length > 0);
 
     for (const item of filtered) {
-        const expired = item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now();
         const tr = document.createElement("tr");
         tr.className = "hover:bg-light-surface-container-low/60 dark:hover:bg-[#1F1F26]/60";
 
         const tdShort = document.createElement("td");
         tdShort.className = "py-3 px-4 font-mono text-xs";
-        const shortLink = document.createElement("a");
-        shortLink.setAttribute("href", item.shortUrl || "");
-        shortLink.setAttribute("target", "_blank");
-        shortLink.setAttribute("rel", "noopener");
-        shortLink.className = "text-light-primary dark:text-[#BDC2FF] hover:underline font-medium";
-        shortLink.textContent = item.shortId || "";
-        tdShort.appendChild(shortLink);
+        if (item.missing) {
+            const missingSpan = document.createElement("span");
+            missingSpan.className = "text-light-on-surface-variant dark:text-[#A1A1AA] font-medium";
+            missingSpan.textContent = item.shortId;
+            tdShort.appendChild(missingSpan);
+        } else {
+            const shortLink = document.createElement("a");
+            shortLink.setAttribute("href", item.shortUrl || "");
+            shortLink.setAttribute("target", "_blank");
+            shortLink.setAttribute("rel", "noopener");
+            shortLink.className = "text-light-primary dark:text-[#BDC2FF] hover:underline font-medium";
+            shortLink.textContent = item.shortId || "";
+            tdShort.appendChild(shortLink);
+        }
 
         const tdDest = document.createElement("td");
         tdDest.className = "py-3 px-4 max-w-xs truncate text-light-on-surface-variant dark:text-[#A1A1AA]";
         tdDest.setAttribute("title", item.redirectURL || "");
-        tdDest.textContent = item.redirectURL || "";
+        tdDest.textContent = item.missing ? "Unavailable" : item.redirectURL || "";
 
         const tdClicks = document.createElement("td");
         tdClicks.className = "py-3 px-4 font-mono text-xs font-medium";
-        tdClicks.textContent = String(item.totalClicks ?? 0);
+        tdClicks.textContent = item.missing ? "—" : String(item.totalClicks ?? 0);
 
         const tdStatus = document.createElement("td");
         tdStatus.className = "py-3 px-4";
         const statusBadge = document.createElement("span");
+        const expired = Boolean(item.isExpired);
         statusBadge.className = `inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-            expired
+            item.missing || expired
                 ? "bg-light-error-container text-light-on-error-container"
                 : "bg-success-container text-on-success-container"
         }`;
-        statusBadge.textContent = expired ? "Expired" : "Active";
+        statusBadge.textContent = item.missing ? "Not found" : expired ? "Expired" : "Active";
         tdStatus.appendChild(statusBadge);
 
         const tdActions = document.createElement("td");
         tdActions.className = "py-3 px-4 text-right space-x-1 whitespace-nowrap";
 
-        const copyBtn = document.createElement("button");
-        copyBtn.type = "button";
-        copyBtn.setAttribute("data-action", "copy");
-        copyBtn.setAttribute("data-url", item.shortUrl || "");
-        copyBtn.className = "px-2 py-1 rounded text-xs border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-surface-container-low dark:hover:bg-[#27272F]";
-        copyBtn.textContent = "Copy";
+        if (!item.missing) {
+            const copyBtn = document.createElement("button");
+            copyBtn.type = "button";
+            copyBtn.setAttribute("data-action", "copy");
+            copyBtn.setAttribute("data-url", item.shortUrl || "");
+            copyBtn.className = "px-2 py-1 rounded text-xs border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-surface-container-low dark:hover:bg-[#27272F]";
+            copyBtn.textContent = "Copy";
 
-        const analyticsBtn = document.createElement("button");
-        analyticsBtn.type = "button";
-        analyticsBtn.setAttribute("data-action", "analytics");
-        analyticsBtn.setAttribute("data-id", item.shortId || "");
-        analyticsBtn.className = "px-2 py-1 rounded text-xs border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-surface-container-low dark:hover:bg-[#27272F]";
-        analyticsBtn.textContent = "Analytics";
+            const analyticsBtn = document.createElement("button");
+            analyticsBtn.type = "button";
+            analyticsBtn.setAttribute("data-action", "analytics");
+            analyticsBtn.setAttribute("data-id", item.shortId || "");
+            analyticsBtn.className = "px-2 py-1 rounded text-xs border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-surface-container-low dark:hover:bg-[#27272F]";
+            analyticsBtn.textContent = "Analytics";
 
-        const deleteBtn = document.createElement("button");
-        deleteBtn.type = "button";
-        deleteBtn.setAttribute("data-action", "delete");
-        deleteBtn.setAttribute("data-id", item.shortId || "");
-        deleteBtn.className = "px-2 py-1 rounded text-xs text-light-error border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-error-container/50";
-        deleteBtn.textContent = "Delete";
+            tdActions.appendChild(copyBtn);
+            tdActions.appendChild(analyticsBtn);
+        }
 
-        tdActions.appendChild(copyBtn);
-        tdActions.appendChild(analyticsBtn);
-        tdActions.appendChild(deleteBtn);
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.setAttribute("data-action", "remove");
+        removeBtn.setAttribute("data-id", item.shortId || "");
+        removeBtn.className = "px-2 py-1 rounded text-xs text-light-error border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-error-container/50";
+        removeBtn.textContent = "Remove from my list";
+
+        tdActions.appendChild(removeBtn);
 
         tr.appendChild(tdShort);
         tr.appendChild(tdDest);
@@ -208,17 +263,42 @@ function renderLinks() {
     els.nextPageBtn.disabled = !state.hasMore;
 }
 
-async function loadLinks() {
+async function fetchLinkSummary(shortId) {
     try {
-        const res = await fetch(`/url?limit=${state.limit + 1}&offset=${state.offset}`);
-        if (!res.ok) throw new Error("Failed to load links");
+        const res = await fetch(`/url/analytics/${encodeURIComponent(shortId)}`);
+        if (!res.ok) {
+            return { shortId, missing: true };
+        }
         const data = await res.json();
-        const rawLinks = data.urls || [];
-        state.hasMore = rawLinks.length > state.limit;
-        state.links = rawLinks.slice(0, state.limit);
+        return {
+            shortId: data.shortId,
+            shortUrl: `${window.location.origin}/${data.shortId}`,
+            redirectURL: data.redirectURL,
+            totalClicks: data.totalClicks,
+            isExpired: data.isExpired,
+            missing: false,
+        };
+    } catch {
+        return { shortId, missing: true };
+    }
+}
+
+async function loadLinks() {
+    const allIds = getMyLinkIds();
+    const pageIds = allIds.slice(state.offset, state.offset + state.limit);
+    state.hasMore = state.offset + state.limit < allIds.length;
+
+    if (pageIds.length === 0) {
+        state.links = [];
+        renderLinks();
+        return;
+    }
+
+    try {
+        state.links = await Promise.all(pageIds.map(fetchLinkSummary));
         renderLinks();
     } catch (err) {
-        showToast(err.message || "Could not fetch links");
+        showToast(err.message || "Could not load your links");
     }
 }
 
@@ -247,14 +327,22 @@ async function loadAnalytics(shortId) {
         els.anCreated.textContent = formatDate(data.createdAt);
         els.anLastVisit.textContent = formatDate(data.lastVisitedAt);
 
-        els.anVisitsList.innerHTML = "";
+        els.anVisitsList.textContent = "";
         if (!data.analytics || data.analytics.length === 0) {
-            els.anVisitsList.innerHTML = `<li class="py-3 text-light-on-surface-variant dark:text-[#A1A1AA]">No visits recorded yet.</li>`;
+            const emptyLi = document.createElement("li");
+            emptyLi.className = "py-3 text-light-on-surface-variant dark:text-[#A1A1AA]";
+            emptyLi.textContent = "No visits recorded yet.";
+            els.anVisitsList.appendChild(emptyLi);
         } else {
             for (const v of data.analytics.slice(0, 50)) {
                 const li = document.createElement("li");
                 li.className = "py-2 flex items-center justify-between";
-                li.innerHTML = `<span>Visit</span><span>${formatDate(v.timestamp)}</span>`;
+                const labelSpan = document.createElement("span");
+                labelSpan.textContent = "Visit";
+                const timeSpan = document.createElement("span");
+                timeSpan.textContent = formatDate(v.timestamp);
+                li.appendChild(labelSpan);
+                li.appendChild(timeSpan);
                 els.anVisitsList.appendChild(li);
             }
         }
@@ -287,6 +375,8 @@ els.shortenForm.addEventListener("submit", async (e) => {
             throw new Error(data.error || "Failed to shorten URL");
         }
 
+        addMyLinkId(data.id);
+
         els.createdCard.classList.remove("hidden");
         els.createdShortUrl.textContent = data.shortUrl;
         els.createdShortUrl.href = data.shortUrl;
@@ -316,20 +406,14 @@ els.linksTbody.addEventListener("click", async (e) => {
     } else if (action === "analytics") {
         switchView("analytics");
         await loadAnalytics(btn.dataset.id);
-    } else if (action === "delete") {
+    } else if (action === "remove") {
         const id = btn.dataset.id;
-        if (!confirm(`Delete short link /${id}?`)) return;
-        try {
-            const res = await fetch(`/url/${encodeURIComponent(id)}`, { method: "DELETE" });
-            if (!res.ok) {
-                const errData = await res.json().catch(() => ({}));
-                throw new Error(errData.error || "Failed to delete link");
-            }
-            showToast(`Deleted /${id}`);
-            await loadLinks();
-        } catch (err) {
-            showToast(err.message || "Failed to delete link");
+        const remaining = removeMyLinkId(id);
+        if (state.offset > 0 && state.offset >= remaining.length) {
+            state.offset = Math.max(0, state.offset - state.limit);
         }
+        showToast(`Removed /${id} from my list`);
+        await loadLinks();
     }
 });
 
@@ -358,7 +442,7 @@ els.nextPageBtn.addEventListener("click", () => {
 });
 
 function initTheme() {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    const saved = safeStorageGet(THEME_STORAGE_KEY);
     const prefersDark =
         typeof window.matchMedia === "function" &&
         window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -368,7 +452,7 @@ function initTheme() {
 
 els.themeToggle.addEventListener("click", () => {
     const isDark = document.documentElement.classList.toggle("dark");
-    localStorage.setItem(THEME_STORAGE_KEY, isDark ? "dark" : "light");
+    safeStorageSet(THEME_STORAGE_KEY, isDark ? "dark" : "light");
 });
 
 initTheme();

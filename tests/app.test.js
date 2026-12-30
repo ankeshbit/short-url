@@ -106,8 +106,6 @@ describe("Express API endpoints", () => {
     let origRecordVisit;
     let origFindAndRecordVisit;
     let origGetAnalytics;
-    let origListUrls;
-    let origDeleteShortUrl;
     let origIsConnected;
 
     beforeEach(async () => {
@@ -116,8 +114,6 @@ describe("Express API endpoints", () => {
         origRecordVisit = URLModel.recordVisit;
         origFindAndRecordVisit = URLModel.findAndRecordVisit;
         origGetAnalytics = URLModel.getAnalytics;
-        origListUrls = URLModel.listUrls;
-        origDeleteShortUrl = URLModel.deleteShortUrl;
         origIsConnected = connector.isConnected;
         ({ server, baseUrl } = await startTestServer());
     });
@@ -127,8 +123,6 @@ describe("Express API endpoints", () => {
         URLModel.recordVisit = origRecordVisit;
         URLModel.findAndRecordVisit = origFindAndRecordVisit;
         URLModel.getAnalytics = origGetAnalytics;
-        URLModel.listUrls = origListUrls;
-        URLModel.deleteShortUrl = origDeleteShortUrl;
         connector.isConnected = origIsConnected;
         await new Promise((resolve) => server.close(resolve));
     });
@@ -244,32 +238,12 @@ describe("Express API endpoints", () => {
         assert.equal(notFound.status, 404);
     });
 
-    it("GET /url lists URLs and DELETE /url/:shortId deletes and evicts cache", async () => {
-        URLModel.listUrls = async () => [
-            {
-                shortId: "abc",
-                redirectURL: "https://example.com",
-                totalClicks: 5,
-                expiresAt: null,
-                createdAt: "2026-01-01T00:00:00.000Z",
-            },
-        ];
-
-        const listRes = await fetch(`${baseUrl}/url?limit=10&offset=0`);
-        assert.equal(listRes.status, 200);
-        const listData = await listRes.json();
-        assert.equal(listData.count, 1);
-        assert.ok(listData.urls[0].shortUrl.endsWith("/abc"));
-
-        urlCache.set("abc", { redirectURL: "https://example.com", expiresAt: null });
-        URLModel.deleteShortUrl = async (id) => id === "abc";
+    it("returns 404 for removed GET /url and DELETE /url/:shortId endpoints", async () => {
+        const listRes = await fetch(`${baseUrl}/url`);
+        assert.equal(listRes.status, 404);
 
         const delRes = await fetch(`${baseUrl}/url/abc`, { method: "DELETE" });
-        assert.equal(delRes.status, 200);
-        assert.equal(urlCache.get("abc"), null);
-
-        const delMissing = await fetch(`${baseUrl}/url/missing`, { method: "DELETE" });
-        assert.equal(delMissing.status, 404);
+        assert.equal(delRes.status, 404);
     });
 
     it("GET /url/analytics/:shortId returns click analytics", async () => {
@@ -314,12 +288,9 @@ describe("Express API endpoints", () => {
 
         const analytics = await fetch(`${baseUrl}/url/analytics/abc%00def`);
         assert.equal(analytics.status, 404);
-
-        const del = await fetch(`${baseUrl}/url/abc%00def`, { method: "DELETE" });
-        assert.equal(del.status, 404);
     });
 
-    it("rejects non-number/non-string expiresIn with 400 and caps list offset", async () => {
+    it("rejects non-number/non-string expiresIn with 400", async () => {
         for (const badExp of [true, [60], { seconds: 60 }]) {
             const res = await fetch(`${baseUrl}/url`, {
                 method: "POST",
@@ -328,18 +299,6 @@ describe("Express API endpoints", () => {
             });
             assert.equal(res.status, 400);
         }
-
-        let capturedOffset = null;
-        URLModel.listUrls = async ({ offset }) => {
-            capturedOffset = offset;
-            return [];
-        };
-
-        const listRes = await fetch(`${baseUrl}/url?offset=1e30`);
-        assert.equal(listRes.status, 200);
-        const listData = await listRes.json();
-        assert.equal(capturedOffset, Number.MAX_SAFE_INTEGER);
-        assert.equal(listData.offset, Number.MAX_SAFE_INTEGER);
     });
 
     it("recovers /health when database reconnects and returns 503 Retry-After on DB outage", async () => {

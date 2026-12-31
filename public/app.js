@@ -122,10 +122,20 @@ function formatDate(value) {
 function normalizeInputUrl(raw) {
     const trimmed = raw.trim();
     if (!trimmed) return "";
-    if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) {
+        return trimmed;
+    }
+
+    if (/^[a-zA-Z0-9.-]+:\d{1,5}(?:[/?#]|$)/.test(trimmed)) {
         return `https://${trimmed}`;
     }
-    return trimmed;
+
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+        return trimmed;
+    }
+
+    return `https://${trimmed}`;
 }
 
 async function parseJsonResponse(res, fallbackMessage) {
@@ -325,7 +335,10 @@ function renderLinks() {
     els.nextPageBtn.disabled = !state.hasMore;
 }
 
+let latestLinksRequestId = 0;
+
 async function loadLinks() {
+    const requestId = ++latestLinksRequestId;
     els.linksTbody.textContent = "";
     els.linksEmpty.classList.add("hidden");
     els.linksError.classList.add("hidden");
@@ -342,11 +355,14 @@ async function loadLinks() {
 
         const res = await authFetch(`/url?${params.toString()}`);
         const data = await parseJsonResponse(res, "Couldn't load links");
+        if (requestId !== latestLinksRequestId) return;
+
         const rawLinks = data.urls || [];
         state.hasMore = rawLinks.length > state.limit;
         state.links = rawLinks.slice(0, state.limit);
         renderLinks();
     } catch (err) {
+        if (requestId !== latestLinksRequestId) return;
         els.linksLoading.classList.add("hidden");
         els.linksErrorMsg.textContent = err.message || "Couldn't load links.";
         els.linksError.classList.remove("hidden");

@@ -222,7 +222,6 @@ async function handleDeleteShortURL(req, res) {
 }
 
 module.exports = {
-    handlegenerateNEWShortURL: handleGenerateShortURL,
     handleGenerateShortURL,
     handleRedirect,
     handleGetAnalytics,

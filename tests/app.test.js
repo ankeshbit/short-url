@@ -112,6 +112,8 @@ describe("Express API endpoints", () => {
     let origDeleteShortUrl;
     let origIsConnected;
     let origVerifyFirebaseToken;
+    let origQuery;
+    let origFirebaseProjectId;
 
     const authHeaders = (token = "token-alice") => ({
         Authorization: `Bearer ${token}`,
@@ -127,6 +129,9 @@ describe("Express API endpoints", () => {
         origDeleteShortUrl = URLModel.deleteShortUrl;
         origIsConnected = connector.isConnected;
         origVerifyFirebaseToken = authService.verifyFirebaseToken;
+        origQuery = connector.query;
+        origFirebaseProjectId = process.env.FIREBASE_PROJECT_ID;
+        process.env.FIREBASE_PROJECT_ID = "test-project-id";
 
         authService.verifyFirebaseToken = async (token) => {
             if (token === "token-alice") {
@@ -150,6 +155,12 @@ describe("Express API endpoints", () => {
         URLModel.deleteShortUrl = origDeleteShortUrl;
         connector.isConnected = origIsConnected;
         authService.verifyFirebaseToken = origVerifyFirebaseToken;
+        connector.query = origQuery;
+        if (origFirebaseProjectId === undefined) {
+            delete process.env.FIREBASE_PROJECT_ID;
+        } else {
+            process.env.FIREBASE_PROJECT_ID = origFirebaseProjectId;
+        }
         await new Promise((resolve) => server.close(resolve));
     });
 
@@ -452,5 +463,49 @@ describe("Express API endpoints", () => {
         };
         const clientErrRes = await fetch(`${baseUrl}/otherid`, { redirect: "manual" });
         assert.equal(clientErrRes.status, 422);
+    });
+
+    it("returns 503 when FIREBASE_PROJECT_ID is missing and keeps 401 for invalid tokens", async () => {
+        delete process.env.FIREBASE_PROJECT_ID;
+        const missingCfgRes = await fetch(`${baseUrl}/url`, {
+            headers: authHeaders("token-alice"),
+        });
+        assert.equal(missingCfgRes.status, 503);
+
+        process.env.FIREBASE_PROJECT_ID = "test-project-id";
+        const invalidTokenRes = await fetch(`${baseUrl}/url`, {
+            headers: authHeaders("bad-token"),
+        });
+        assert.equal(invalidTokenRes.status, 401);
+    });
+
+    it("GET /url?q=... passes owner_uid and parameterized escaped search pattern", async () => {
+        let capturedArgs = null;
+        URLModel.listUrls = async (args) => {
+            capturedArgs = args;
+            return [];
+        };
+
+        const searchRes = await fetch(`${baseUrl}/url?q=my_link&uid=spoofed`, {
+            headers: authHeaders("token-alice"),
+        });
+        assert.equal(searchRes.status, 200);
+        assert.equal(capturedArgs.ownerUid, "uid-alice");
+        assert.equal(capturedArgs.q, "my_link");
+
+        // Restore real listUrls and verify parameterized SQL query on connector.query
+        URLModel.listUrls = origListUrls;
+        let sqlText = "";
+        let sqlParams = [];
+        connector.query = async (text, params) => {
+            sqlText = text;
+            sqlParams = params;
+            return { rows: [] };
+        };
+
+        await URLModel.listUrls({ ownerUid: "uid-alice", limit: 10, offset: 0, q: "100%_test" });
+        assert.match(sqlText, /WHERE owner_uid = \$1/);
+        assert.match(sqlText, /ILIKE \$4/);
+        assert.deepEqual(sqlParams, ["uid-alice", 10, 0, "%100\\%\\_test%"]);
     });
 });

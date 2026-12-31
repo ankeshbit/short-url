@@ -4,7 +4,9 @@ const { getAuth } = require("firebase-admin/auth");
 function getFirebaseAuth() {
     const projectId = process.env.FIREBASE_PROJECT_ID;
     if (!projectId) {
-        throw new Error("FIREBASE_PROJECT_ID is not configured");
+        const err = new Error("FIREBASE_PROJECT_ID is not configured");
+        err.code = "AUTH_NOT_CONFIGURED";
+        throw err;
     }
 
     const app =
@@ -23,6 +25,11 @@ const authService = {
 };
 
 async function requireAuth(req, res, next) {
+    if (!process.env.FIREBASE_PROJECT_ID) {
+        console.error("FIREBASE_PROJECT_ID is not configured; cannot verify tokens.");
+        return res.status(503).json({ error: "Authentication service is not configured" });
+    }
+
     const authHeader = req.get("authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
         return res.status(401).json({ error: "Unauthorized" });
@@ -44,6 +51,10 @@ async function requireAuth(req, res, next) {
         };
         return next();
     } catch (err) {
+        if (err && err.code === "AUTH_NOT_CONFIGURED") {
+            console.error(err.message);
+            return res.status(503).json({ error: "Authentication service is not configured" });
+        }
         console.error("Auth verification failed:", err && err.message ? err.message : err);
         return res.status(401).json({ error: "Unauthorized" });
     }

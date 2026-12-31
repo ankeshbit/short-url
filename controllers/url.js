@@ -179,6 +179,7 @@ async function handleGetAnalytics(req, res) {
 async function handleListUrls(req, res) {
     const rawLimit = Number(req.query.limit);
     const rawOffset = Number(req.query.offset);
+    const rawQ = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 200) : "";
 
     const limit = Number.isFinite(rawLimit)
         ? Math.min(Math.max(Math.trunc(rawLimit), 1), 100)
@@ -191,6 +192,7 @@ async function handleListUrls(req, res) {
         ownerUid: req.user.uid,
         limit,
         offset,
+        q: rawQ,
     });
 
     return res.json({

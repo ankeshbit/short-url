@@ -156,7 +156,15 @@
           await signInWithPopup(auth, provider);
           window.location.replace("/dashboard");
         } catch (err) {
-          showError(err && err.message ? err.message : "Google sign-in failed.");
+          const code = err && err.code ? err.code : "";
+          const friendlyMessages = {
+            "auth/popup-closed-by-user": "Sign-in popup was closed before completing. Please try again.",
+            "auth/cancelled-popup-request": "Another sign-in popup is already open.",
+            "auth/popup-blocked": "Your browser blocked the sign-in popup. Please allow popups for this site and try again.",
+            "auth/network-request-failed": "Network error while contacting Google. Check your connection and try again.",
+            "auth/unauthorized-domain": "This domain is not authorized for Google Sign-In. Add it in Firebase Console → Authentication → Settings → Authorized domains.",
+          };
+          showError(friendlyMessages[code] || (err && err.message) || "Google sign-in failed.");
           loginBtn.disabled = false;
           loginLabel.textContent = "Continue with Google";
         }

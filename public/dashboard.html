@@ -121,11 +121,12 @@
             <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
               <div class="md:col-span-6">
                 <label for="input-url" class="block text-xs font-medium text-light-on-surface-variant dark:text-[#A1A1AA] mb-1.5">Destination URL *</label>
-                <input id="input-url" type="url" required placeholder="https://example.com/your-long-url" class="w-full rounded-md border-light-outline-variant dark:border-[#2E2E38] dark:bg-[#1F1F26] text-sm focus:border-light-primary focus:ring-light-primary" />
+                <input id="input-url" type="text" inputmode="url" required placeholder="https://example.com/your-long-url" class="w-full rounded-md border-light-outline-variant dark:border-[#2E2E38] dark:bg-[#1F1F26] text-sm focus:border-light-primary focus:ring-light-primary" />
               </div>
               <div class="md:col-span-3">
                 <label for="input-custom-id" class="block text-xs font-medium text-light-on-surface-variant dark:text-[#A1A1AA] mb-1.5">Custom Alias (optional)</label>
-                <input id="input-custom-id" type="text" placeholder="my-link" pattern="[a-zA-Z0-9_-]{3,32}" class="w-full rounded-md border-light-outline-variant dark:border-[#2E2E38] dark:bg-[#1F1F26] text-sm font-mono focus:border-light-primary focus:ring-light-primary" />
+                <input id="input-custom-id" type="text" placeholder="my-link" pattern="[a-zA-Z0-9_\-]{3,32}" class="w-full rounded-md border-light-outline-variant dark:border-[#2E2E38] dark:bg-[#1F1F26] text-sm font-mono focus:border-light-primary focus:ring-light-primary" />
+                <p class="text-[11px] text-light-on-surface-variant dark:text-[#A1A1AA] mt-1">3–32 chars: letters, numbers, - or _</p>
               </div>
               <div class="md:col-span-3">
                 <label for="input-expires" class="block text-xs font-medium text-light-on-surface-variant dark:text-[#A1A1AA] mb-1.5">Expiration</label>
@@ -201,12 +202,21 @@
             </table>
           </div>
 
+          <div id="links-loading" class="hidden p-8 text-center text-sm text-light-on-surface-variant dark:text-[#A1A1AA]">
+            Loading links...
+          </div>
+
+          <div id="links-error" class="hidden p-8 text-center space-y-3">
+            <p id="links-error-msg" class="text-sm text-light-error"></p>
+            <button id="links-retry-btn" type="button" class="px-3 py-1.5 rounded-md border border-light-outline-variant dark:border-[#2E2E38] text-xs font-medium hover:bg-light-surface-container-low dark:hover:bg-[#27272F]">Retry</button>
+          </div>
+
           <div id="links-empty" class="hidden p-8 text-center text-sm text-light-on-surface-variant dark:text-[#A1A1AA]">
-            No links saved in this browser yet. Create your first one above!
+            No links yet. Create your first short link above!
           </div>
 
           <div class="p-3 border-t border-light-outline-variant dark:border-[#2E2E38] flex items-center justify-between text-xs text-light-on-surface-variant dark:text-[#A1A1AA]">
-            <span id="pagination-info">Showing 0 links</span>
+            <span id="pagination-info">Page 1</span>
             <div class="flex items-center gap-2">
               <button id="prev-page-btn" type="button" class="px-2.5 py-1 rounded border border-light-outline-variant dark:border-[#2E2E38] disabled:opacity-40">Previous</button>
               <button id="next-page-btn" type="button" class="px-2.5 py-1 rounded border border-light-outline-variant dark:border-[#2E2E38] disabled:opacity-40">Next</button>
@@ -229,6 +239,10 @@
         </header>
 
         <div id="analytics-error" class="hidden text-sm px-4 py-3 rounded-md bg-light-error-container text-light-on-error-container"></div>
+
+        <div id="analytics-loading" class="hidden bg-light-surface-container-lowest dark:bg-[#18181D] border border-light-outline-variant dark:border-[#2E2E38] rounded-xl p-10 text-center text-sm text-light-on-surface-variant dark:text-[#A1A1AA]">
+          Loading analytics...
+        </div>
 
         <div id="analytics-empty" class="bg-light-surface-container-lowest dark:bg-[#18181D] border border-light-outline-variant dark:border-[#2E2E38] rounded-xl p-10 text-center text-sm text-light-on-surface-variant dark:text-[#A1A1AA]">
           Select a link from the Dashboard or enter a <span class="font-mono">shortId</span> above to view analytics.

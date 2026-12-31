@@ -92,15 +92,35 @@ async function getAnalytics(shortId, ownerUid, limit = 1000) {
     };
 }
 
-async function listUrls({ ownerUid, limit = 20, offset = 0 }) {
-    const result = await db.query(
-        `SELECT short_id, redirect_url, click_count, expires_at, created_at
-         FROM urls
-         WHERE owner_uid = $1
-         ORDER BY created_at DESC
-         LIMIT $2 OFFSET $3`,
-        [ownerUid, limit, offset]
-    );
+function escapeLikePattern(value) {
+    return value.replace(/[\\%_]/g, "\\$&");
+}
+
+async function listUrls({ ownerUid, limit = 20, offset = 0, q = "" }) {
+    const trimmedQuery = typeof q === "string" ? q.trim() : "";
+    let result;
+
+    if (trimmedQuery) {
+        const pattern = `%${escapeLikePattern(trimmedQuery)}%`;
+        result = await db.query(
+            `SELECT short_id, redirect_url, click_count, expires_at, created_at
+             FROM urls
+             WHERE owner_uid = $1
+               AND (short_id ILIKE $4 ESCAPE '\\' OR redirect_url ILIKE $4 ESCAPE '\\')
+             ORDER BY created_at DESC
+             LIMIT $2 OFFSET $3`,
+            [ownerUid, limit, offset, pattern]
+        );
+    } else {
+        result = await db.query(
+            `SELECT short_id, redirect_url, click_count, expires_at, created_at
+             FROM urls
+             WHERE owner_uid = $1
+             ORDER BY created_at DESC
+             LIMIT $2 OFFSET $3`,
+            [ownerUid, limit, offset]
+        );
+    }
 
     return result.rows.map((row) => ({
         shortId: row.short_id,

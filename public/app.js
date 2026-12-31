@@ -12,6 +12,7 @@ const state = {
     offset: 0,
     limit: 10,
     hasMore: false,
+    searchQuery: "",
     links: [],
     activeShortId: null,
     currentUser: null,
@@ -56,6 +57,10 @@ const els = {
     searchInput: document.getElementById("search-input"),
     refreshLinksBtn: document.getElementById("refresh-links-btn"),
     linksTbody: document.getElementById("links-tbody"),
+    linksLoading: document.getElementById("links-loading"),
+    linksError: document.getElementById("links-error"),
+    linksErrorMsg: document.getElementById("links-error-msg"),
+    linksRetryBtn: document.getElementById("links-retry-btn"),
     linksEmpty: document.getElementById("links-empty"),
     paginationInfo: document.getElementById("pagination-info"),
     prevPageBtn: document.getElementById("prev-page-btn"),
@@ -64,6 +69,7 @@ const els = {
     analyticsLookupForm: document.getElementById("analytics-lookup-form"),
     analyticsIdInput: document.getElementById("analytics-id-input"),
     analyticsError: document.getElementById("analytics-error"),
+    analyticsLoading: document.getElementById("analytics-loading"),
     analyticsEmpty: document.getElementById("analytics-empty"),
     analyticsContent: document.getElementById("analytics-content"),
     anShortId: document.getElementById("an-short-id"),
@@ -113,6 +119,44 @@ function formatDate(value) {
     return new Date(value).toLocaleString();
 }
 
+function normalizeInputUrl(raw) {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+        return `https://${trimmed}`;
+    }
+    return trimmed;
+}
+
+async function parseJsonResponse(res, fallbackMessage) {
+    const contentType = res.headers.get("content-type") || "";
+    const text = await res.text();
+    let data = null;
+    if (text && contentType.includes("application/json")) {
+        try {
+            data = JSON.parse(text);
+        } catch {
+            data = null;
+        }
+    }
+
+    if (!res.ok) {
+        if (data && typeof data.error === "string" && data.error) {
+            throw new Error(data.error);
+        }
+        throw new Error(
+            res.status >= 500
+                ? `${fallbackMessage} (server returned ${res.status}). Please try again.`
+                : `${fallbackMessage} (${res.status}).`
+        );
+    }
+
+    if (data === null) {
+        throw new Error("Received an unexpected response from the server.");
+    }
+    return data;
+}
+
 async function authFetch(url, options = {}) {
     if (!state.currentUser) {
         window.location.replace("/login");
@@ -129,7 +173,6 @@ async function authFetch(url, options = {}) {
     });
 
     if (res.status === 401) {
-        // Retry once with a force-refreshed ID token; never redirect in a loop
         token = await state.currentUser.getIdToken(true);
         res = await fetch(url, {
             ...options,
@@ -193,18 +236,19 @@ async function checkHealth() {
 }
 
 function renderLinks() {
-    const query = els.searchInput.value.trim().toLowerCase();
-    const filtered = state.links.filter(
-        (l) =>
-            !query ||
-            l.shortId.toLowerCase().includes(query) ||
-            (l.redirectURL && l.redirectURL.toLowerCase().includes(query))
-    );
-
     els.linksTbody.textContent = "";
-    els.linksEmpty.classList.toggle("hidden", filtered.length > 0);
+    els.linksError.classList.add("hidden");
+    els.linksLoading.classList.add("hidden");
 
-    for (const item of filtered) {
+    const hasLinks = state.links.length > 0;
+    els.linksEmpty.classList.toggle("hidden", hasLinks);
+    if (!hasLinks) {
+        els.linksEmpty.textContent = state.searchQuery
+            ? "No links match your search."
+            : "No links yet. Create your first short link above!";
+    }
+
+    for (const item of state.links) {
         const expired = item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now();
         const tr = document.createElement("tr");
         tr.className = "hover:bg-light-surface-container-low/60 dark:hover:bg-[#1F1F26]/60";
@@ -275,22 +319,37 @@ function renderLinks() {
         els.linksTbody.appendChild(tr);
     }
 
-    els.paginationInfo.textContent = `Showing ${filtered.length} link(s) (offset ${state.offset})`;
+    const page = Math.floor(state.offset / state.limit) + 1;
+    els.paginationInfo.textContent = `Page ${page} · ${state.links.length} link(s)`;
     els.prevPageBtn.disabled = state.offset === 0;
     els.nextPageBtn.disabled = !state.hasMore;
 }
 
 async function loadLinks() {
+    els.linksTbody.textContent = "";
+    els.linksEmpty.classList.add("hidden");
+    els.linksError.classList.add("hidden");
+    els.linksLoading.classList.remove("hidden");
+
     try {
-        const res = await authFetch(`/url?limit=${state.limit + 1}&offset=${state.offset}`);
-        if (!res.ok) throw new Error("Failed to load links");
-        const data = await res.json();
+        const params = new URLSearchParams({
+            limit: String(state.limit + 1),
+            offset: String(state.offset),
+        });
+        if (state.searchQuery) {
+            params.set("q", state.searchQuery);
+        }
+
+        const res = await authFetch(`/url?${params.toString()}`);
+        const data = await parseJsonResponse(res, "Couldn't load links");
         const rawLinks = data.urls || [];
         state.hasMore = rawLinks.length > state.limit;
         state.links = rawLinks.slice(0, state.limit);
         renderLinks();
     } catch (err) {
-        showToast(err.message || "Could not load your links");
+        els.linksLoading.classList.add("hidden");
+        els.linksErrorMsg.textContent = err.message || "Couldn't load links.";
+        els.linksError.classList.remove("hidden");
     }
 }
 
@@ -299,14 +358,14 @@ async function loadAnalytics(shortId) {
     els.analyticsIdInput.value = shortId;
     els.analyticsError.classList.add("hidden");
     els.analyticsEmpty.classList.add("hidden");
+    els.analyticsContent.classList.add("hidden");
+    els.analyticsLoading.classList.remove("hidden");
 
     try {
         const res = await authFetch(`/url/analytics/${encodeURIComponent(shortId)}`);
-        const data = await res.json();
-        if (!res.ok) {
-            throw new Error(data.error || "Failed to fetch analytics");
-        }
+        const data = await parseJsonResponse(res, "Failed to fetch analytics");
 
+        els.analyticsLoading.classList.add("hidden");
         els.analyticsContent.classList.remove("hidden");
         els.anShortId.textContent = `/${data.shortId}`;
         els.anTargetUrl.textContent = data.redirectURL;
@@ -339,8 +398,9 @@ async function loadAnalytics(shortId) {
             }
         }
     } catch (err) {
+        els.analyticsLoading.classList.add("hidden");
         els.analyticsContent.classList.add("hidden");
-        els.analyticsError.textContent = err.message;
+        els.analyticsError.textContent = err.message || "Failed to fetch analytics.";
         els.analyticsError.classList.remove("hidden");
     }
 }
@@ -350,7 +410,8 @@ els.shortenForm.addEventListener("submit", async (e) => {
     els.formError.classList.add("hidden");
     els.submitBtn.disabled = true;
 
-    const payload = { url: els.inputUrl.value.trim() };
+    const normalizedUrl = normalizeInputUrl(els.inputUrl.value);
+    const payload = { url: normalizedUrl };
     const customId = els.inputCustomId.value.trim();
     const expiresIn = els.inputExpires.value;
     if (customId) payload.customId = customId;
@@ -362,10 +423,7 @@ els.shortenForm.addEventListener("submit", async (e) => {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
         });
-        const data = await res.json();
-        if (!res.ok) {
-            throw new Error(data.error || "Failed to shorten URL");
-        }
+        const data = await parseJsonResponse(res, "Failed to shorten URL");
 
         els.createdCard.classList.remove("hidden");
         els.createdShortUrl.textContent = data.shortUrl;
@@ -379,7 +437,7 @@ els.shortenForm.addEventListener("submit", async (e) => {
         await loadLinks();
         showToast("Short URL created");
     } catch (err) {
-        els.formError.textContent = err.message;
+        els.formError.textContent = err.message || "Failed to shorten URL.";
         els.formError.classList.remove("hidden");
     } finally {
         els.submitBtn.disabled = false;
@@ -403,10 +461,7 @@ els.linksTbody.addEventListener("click", async (e) => {
             const res = await authFetch(`/url/${encodeURIComponent(id)}`, {
                 method: "DELETE",
             });
-            if (!res.ok) {
-                const errData = await res.json().catch(() => ({}));
-                throw new Error(errData.error || "Failed to delete link");
-            }
+            await parseJsonResponse(res, "Failed to delete link");
             showToast(`Deleted /${id}`);
             if (state.links.length === 1 && state.offset > 0) {
                 state.offset = Math.max(0, state.offset - state.limit);
@@ -431,8 +486,19 @@ els.anRefreshBtn.addEventListener("click", () => {
 els.navDashboard.addEventListener("click", () => switchView("dashboard"));
 els.navAnalytics.addEventListener("click", () => switchView("analytics"));
 els.navProfile.addEventListener("click", () => switchView("profile"));
-els.searchInput.addEventListener("input", renderLinks);
+
+let searchTimer = null;
+els.searchInput.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+        state.searchQuery = els.searchInput.value.trim();
+        state.offset = 0;
+        loadLinks();
+    }, 250);
+});
+
 els.refreshLinksBtn.addEventListener("click", loadLinks);
+els.linksRetryBtn.addEventListener("click", loadLinks);
 
 els.prevPageBtn.addEventListener("click", () => {
     state.offset = Math.max(0, state.offset - state.limit);

@@ -1,11 +1,11 @@
 const db = require("../connector");
 
-async function createShortUrl({ shortId, redirectURL, expiresAt = null }) {
+async function createShortUrl({ shortId, redirectURL, expiresAt = null, ownerUid }) {
     const result = await db.query(
-        `INSERT INTO urls (short_id, redirect_url, expires_at)
-         VALUES ($1, $2, $3)
-         RETURNING short_id, redirect_url, click_count, expires_at, created_at`,
-        [shortId, redirectURL, expiresAt]
+        `INSERT INTO urls (short_id, redirect_url, expires_at, owner_uid)
+         VALUES ($1, $2, $3, $4)
+         RETURNING short_id, redirect_url, owner_uid, click_count, expires_at, created_at`,
+        [shortId, redirectURL, expiresAt, ownerUid]
     );
     return result.rows[0];
 }
@@ -54,12 +54,12 @@ async function findAndRecordVisit(shortId, timestamp = Date.now()) {
     };
 }
 
-async function getAnalytics(shortId, limit = 1000) {
+async function getAnalytics(shortId, ownerUid, limit = 1000) {
     const urlResult = await db.query(
         `SELECT short_id, redirect_url, click_count, expires_at, created_at
          FROM urls
-         WHERE short_id = $1`,
-        [shortId]
+         WHERE short_id = $1 AND owner_uid = $2`,
+        [shortId, ownerUid]
     );
 
     if (urlResult.rowCount === 0) {
@@ -92,9 +92,38 @@ async function getAnalytics(shortId, limit = 1000) {
     };
 }
 
+async function listUrls({ ownerUid, limit = 20, offset = 0 }) {
+    const result = await db.query(
+        `SELECT short_id, redirect_url, click_count, expires_at, created_at
+         FROM urls
+         WHERE owner_uid = $1
+         ORDER BY created_at DESC
+         LIMIT $2 OFFSET $3`,
+        [ownerUid, limit, offset]
+    );
+
+    return result.rows.map((row) => ({
+        shortId: row.short_id,
+        redirectURL: row.redirect_url,
+        totalClicks: row.click_count,
+        expiresAt: row.expires_at,
+        createdAt: row.created_at,
+    }));
+}
+
+async function deleteShortUrl(shortId, ownerUid) {
+    const result = await db.query(
+        `DELETE FROM urls WHERE short_id = $1 AND owner_uid = $2 RETURNING short_id`,
+        [shortId, ownerUid]
+    );
+    return result.rowCount > 0;
+}
+
 module.exports = {
     createShortUrl,
     recordVisit,
     findAndRecordVisit,
     getAnalytics,
+    listUrls,
+    deleteShortUrl,
 };

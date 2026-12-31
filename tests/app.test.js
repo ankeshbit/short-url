@@ -4,6 +4,7 @@ const http = require("node:http");
 
 const connector = require("../connector");
 const URLModel = require("../models/url");
+const { authService } = require("../middleware/auth");
 const { LRUCache } = require("../utils/cache");
 const {
     generateShortId,
@@ -68,6 +69,7 @@ describe("URL utilities", () => {
         assert.equal(validateCustomShortId("bad/id").valid, false);
         assert.equal(validateCustomShortId("health").valid, false);
         assert.equal(validateCustomShortId("url").valid, false);
+        assert.equal(validateCustomShortId("login").valid, false);
     });
 
     it("generates base62 short IDs of requested length", () => {
@@ -106,7 +108,14 @@ describe("Express API endpoints", () => {
     let origRecordVisit;
     let origFindAndRecordVisit;
     let origGetAnalytics;
+    let origListUrls;
+    let origDeleteShortUrl;
     let origIsConnected;
+    let origVerifyFirebaseToken;
+
+    const authHeaders = (token = "token-alice") => ({
+        Authorization: `Bearer ${token}`,
+    });
 
     beforeEach(async () => {
         urlCache.clear();
@@ -114,7 +123,21 @@ describe("Express API endpoints", () => {
         origRecordVisit = URLModel.recordVisit;
         origFindAndRecordVisit = URLModel.findAndRecordVisit;
         origGetAnalytics = URLModel.getAnalytics;
+        origListUrls = URLModel.listUrls;
+        origDeleteShortUrl = URLModel.deleteShortUrl;
         origIsConnected = connector.isConnected;
+        origVerifyFirebaseToken = authService.verifyFirebaseToken;
+
+        authService.verifyFirebaseToken = async (token) => {
+            if (token === "token-alice") {
+                return { uid: "uid-alice", email: "alice@example.com" };
+            }
+            if (token === "token-bob") {
+                return { uid: "uid-bob", email: "bob@example.com" };
+            }
+            throw new Error("Invalid Firebase ID token");
+        };
+
         ({ server, baseUrl } = await startTestServer());
     });
 
@@ -123,11 +146,42 @@ describe("Express API endpoints", () => {
         URLModel.recordVisit = origRecordVisit;
         URLModel.findAndRecordVisit = origFindAndRecordVisit;
         URLModel.getAnalytics = origGetAnalytics;
+        URLModel.listUrls = origListUrls;
+        URLModel.deleteShortUrl = origDeleteShortUrl;
         connector.isConnected = origIsConnected;
+        authService.verifyFirebaseToken = origVerifyFirebaseToken;
         await new Promise((resolve) => server.close(resolve));
     });
 
-    it("POST /url creates a short URL with optional expiration and warms cache", async () => {
+    it("returns 401 for protected endpoints without a valid Bearer token", async () => {
+        const endpoints = [
+            ["POST", "/url", JSON.stringify({ url: "https://example.com" })],
+            ["GET", "/url", undefined],
+            ["GET", "/url/analytics/abc123", undefined],
+            ["DELETE", "/url/abc123", undefined],
+        ];
+
+        for (const [method, path, body] of endpoints) {
+            const noAuth = await fetch(`${baseUrl}${path}`, {
+                method,
+                headers: body ? { "Content-Type": "application/json" } : {},
+                body,
+            });
+            assert.equal(noAuth.status, 401);
+
+            const badAuth = await fetch(`${baseUrl}${path}`, {
+                method,
+                headers: {
+                    ...(body ? { "Content-Type": "application/json" } : {}),
+                    Authorization: "Bearer invalid-token",
+                },
+                body,
+            });
+            assert.equal(badAuth.status, 401);
+        }
+    });
+
+    it("POST /url creates a short URL using verified uid (ignoring body uid) and warms cache", async () => {
         let createdPayload = null;
         URLModel.createShortUrl = async (payload) => {
             createdPayload = payload;
@@ -136,8 +190,16 @@ describe("Express API endpoints", () => {
 
         const res = await fetch(`${baseUrl}/url`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ url: "https://example.com/hello", expiresIn: 3600 }),
+            headers: {
+                "Content-Type": "application/json",
+                ...authHeaders("token-alice"),
+            },
+            body: JSON.stringify({
+                url: "https://example.com/hello",
+                expiresIn: 3600,
+                uid: "spoofed-uid",
+                ownerUid: "spoofed-uid",
+            }),
         });
 
         assert.equal(res.status, 201);
@@ -146,27 +208,28 @@ describe("Express API endpoints", () => {
         assert.ok(data.expiresAt);
         assert.equal(data.redirectURL, "https://example.com/hello");
         assert.equal(createdPayload.shortId, data.id);
+        assert.equal(createdPayload.ownerUid, "uid-alice");
         assert.equal(urlCache.get(data.id).redirectURL, "https://example.com/hello");
     });
 
     it("POST /url rejects invalid URLs, invalid expiresIn, and malformed JSON", async () => {
         const badUrlRes = await fetch(`${baseUrl}/url`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", ...authHeaders() },
             body: JSON.stringify({ url: "javascript:alert(1)" }),
         });
         assert.equal(badUrlRes.status, 400);
 
         const badExpRes = await fetch(`${baseUrl}/url`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", ...authHeaders() },
             body: JSON.stringify({ url: "https://example.com", expiresIn: -5 }),
         });
         assert.equal(badExpRes.status, 400);
 
         const badJsonRes = await fetch(`${baseUrl}/url`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", ...authHeaders() },
             body: "{broken-json",
         });
         assert.equal(badJsonRes.status, 400);
@@ -181,7 +244,7 @@ describe("Express API endpoints", () => {
 
         const res = await fetch(`${baseUrl}/url`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", ...authHeaders() },
             body: JSON.stringify({
                 url: "https://example.com",
                 customId: "taken-id",
@@ -238,31 +301,78 @@ describe("Express API endpoints", () => {
         assert.equal(notFound.status, 404);
     });
 
-    it("returns 404 for removed GET /url and DELETE /url/:shortId endpoints", async () => {
-        const listRes = await fetch(`${baseUrl}/url`);
-        assert.equal(listRes.status, 404);
+    it("GET /url lists only the authenticated user's links and DELETE /url/:shortId enforces ownership and evicts cache", async () => {
+        let queriedOwner = null;
+        URLModel.listUrls = async ({ ownerUid }) => {
+            queriedOwner = ownerUid;
+            return [
+                {
+                    shortId: "alice1",
+                    redirectURL: "https://example.com",
+                    totalClicks: 5,
+                    expiresAt: null,
+                    createdAt: "2026-01-01T00:00:00.000Z",
+                },
+            ];
+        };
 
-        const delRes = await fetch(`${baseUrl}/url/abc`, { method: "DELETE" });
-        assert.equal(delRes.status, 404);
+        const listRes = await fetch(`${baseUrl}/url?uid=spoofed&limit=10&offset=0`, {
+            headers: authHeaders("token-alice"),
+        });
+        assert.equal(listRes.status, 200);
+        assert.equal(queriedOwner, "uid-alice");
+        const listData = await listRes.json();
+        assert.equal(listData.count, 1);
+
+        urlCache.set("alice1", { redirectURL: "https://example.com", expiresAt: null });
+        URLModel.deleteShortUrl = async (id, ownerUid) =>
+            id === "alice1" && ownerUid === "uid-alice";
+
+        // Bob cannot delete Alice's link -> 404 and cache stays intact
+        const bobDel = await fetch(`${baseUrl}/url/alice1`, {
+            method: "DELETE",
+            headers: authHeaders("token-bob"),
+        });
+        assert.equal(bobDel.status, 404);
+        assert.ok(urlCache.get("alice1"));
+
+        // Alice can delete her own link -> 200 and cache is evicted
+        const aliceDel = await fetch(`${baseUrl}/url/alice1`, {
+            method: "DELETE",
+            headers: authHeaders("token-alice"),
+        });
+        assert.equal(aliceDel.status, 200);
+        assert.equal(urlCache.get("alice1"), null);
     });
 
-    it("GET /url/analytics/:shortId returns click analytics", async () => {
-        URLModel.getAnalytics = async (shortId) => ({
-            shortId,
-            redirectURL: "https://example.com",
-            totalClicks: 2,
-            createdAt: "2026-01-01T00:00:00.000Z",
-            expiresAt: null,
-            isExpired: false,
-            lastVisitedAt: 2000,
-            analytics: [{ timestamp: 2000 }, { timestamp: 1000 }],
-        });
+    it("GET /url/analytics/:shortId returns click analytics for owner and 404 for other users", async () => {
+        URLModel.getAnalytics = async (shortId, ownerUid) => {
+            if (shortId === "abc123" && ownerUid === "uid-alice") {
+                return {
+                    shortId,
+                    redirectURL: "https://example.com",
+                    totalClicks: 2,
+                    createdAt: "2026-01-01T00:00:00.000Z",
+                    expiresAt: null,
+                    isExpired: false,
+                    lastVisitedAt: 2000,
+                    analytics: [{ timestamp: 2000 }, { timestamp: 1000 }],
+                };
+            }
+            return null;
+        };
 
-        const res = await fetch(`${baseUrl}/url/analytics/abc123`);
-        assert.equal(res.status, 200);
-        const data = await res.json();
+        const aliceRes = await fetch(`${baseUrl}/url/analytics/abc123`, {
+            headers: authHeaders("token-alice"),
+        });
+        assert.equal(aliceRes.status, 200);
+        const data = await aliceRes.json();
         assert.equal(data.totalClicks, 2);
-        assert.equal(data.analytics.length, 2);
+
+        const bobRes = await fetch(`${baseUrl}/url/analytics/abc123`, {
+            headers: authHeaders("token-bob"),
+        });
+        assert.equal(bobRes.status, 404);
     });
 
     it("GET / serves landing HTML, /dashboard serves dashboard HTML, /api returns API info, /favicon.ico returns 204, and /health reports DB status", async () => {
@@ -273,6 +383,10 @@ describe("Express API endpoints", () => {
         const dashboard = await fetch(`${baseUrl}/dashboard`);
         assert.equal(dashboard.status, 200);
         assert.match(dashboard.headers.get("content-type") || "", /text\/html/);
+
+        const login = await fetch(`${baseUrl}/login`);
+        assert.equal(login.status, 200);
+        assert.match(login.headers.get("content-type") || "", /text\/html/);
 
         const api = await fetch(`${baseUrl}/api`);
         assert.equal(api.status, 200);
@@ -290,15 +404,23 @@ describe("Express API endpoints", () => {
         const redir = await fetch(`${baseUrl}/abc%00def`, { redirect: "manual" });
         assert.equal(redir.status, 404);
 
-        const analytics = await fetch(`${baseUrl}/url/analytics/abc%00def`);
+        const analytics = await fetch(`${baseUrl}/url/analytics/abc%00def`, {
+            headers: authHeaders(),
+        });
         assert.equal(analytics.status, 404);
+
+        const del = await fetch(`${baseUrl}/url/abc%00def`, {
+            method: "DELETE",
+            headers: authHeaders(),
+        });
+        assert.equal(del.status, 404);
     });
 
     it("rejects non-number/non-string expiresIn with 400", async () => {
         for (const badExp of [true, [60], { seconds: 60 }]) {
             const res = await fetch(`${baseUrl}/url`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": "application/json", ...authHeaders() },
                 body: JSON.stringify({ url: "https://example.com", expiresIn: badExp }),
             });
             assert.equal(res.status, 400);

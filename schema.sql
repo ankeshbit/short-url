@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS urls (
     id SERIAL PRIMARY KEY,
     short_id VARCHAR(32) UNIQUE NOT NULL,
     redirect_url TEXT NOT NULL,
+    owner_uid VARCHAR(128) NULL,
     click_count INTEGER NOT NULL DEFAULT 0,
     expires_at TIMESTAMPTZ NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -9,6 +10,7 @@ CREATE TABLE IF NOT EXISTS urls (
 );
 
 ALTER TABLE urls ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NULL;
+ALTER TABLE urls ADD COLUMN IF NOT EXISTS owner_uid VARCHAR(128) NULL;
 
 CREATE TABLE IF NOT EXISTS url_visits (
     id BIGSERIAL PRIMARY KEY,
@@ -21,3 +23,6 @@ CREATE INDEX IF NOT EXISTS idx_url_visits_short_id_visited_at
 
 CREATE INDEX IF NOT EXISTS idx_urls_created_at
     ON urls (created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_urls_owner_uid_created_at
+    ON urls (owner_uid, created_at DESC);

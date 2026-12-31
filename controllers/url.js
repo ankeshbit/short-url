@@ -61,6 +61,7 @@ async function handleGenerateShortURL(req, res) {
 
     const redirectURL = urlCheck.url;
     const { expiresAt, expiresAtMs } = expCheck;
+    const ownerUid = req.user.uid;
 
     if (body.customId !== undefined && body.customId !== null && body.customId !== "") {
         const customCheck = validateCustomShortId(body.customId);
@@ -73,6 +74,7 @@ async function handleGenerateShortURL(req, res) {
                 shortId: customCheck.shortId,
                 redirectURL,
                 expiresAt,
+                ownerUid,
             });
 
             urlCache.set(customCheck.shortId, { redirectURL, expiresAt: expiresAtMs });
@@ -98,6 +100,7 @@ async function handleGenerateShortURL(req, res) {
                 shortId,
                 redirectURL,
                 expiresAt,
+                ownerUid,
             });
 
             urlCache.set(shortId, { redirectURL, expiresAt: expiresAtMs });
@@ -164,7 +167,7 @@ async function handleGetAnalytics(req, res) {
         return res.status(404).json({ error: "Short URL not found" });
     }
 
-    const data = await URL.getAnalytics(shortId);
+    const data = await URL.getAnalytics(shortId, req.user.uid);
 
     if (!data) {
         return res.status(404).json({ error: "Short URL not found" });
@@ -173,10 +176,55 @@ async function handleGetAnalytics(req, res) {
     return res.json(data);
 }
 
+async function handleListUrls(req, res) {
+    const rawLimit = Number(req.query.limit);
+    const rawOffset = Number(req.query.offset);
+
+    const limit = Number.isFinite(rawLimit)
+        ? Math.min(Math.max(Math.trunc(rawLimit), 1), 100)
+        : 20;
+    const offset = Number.isFinite(rawOffset)
+        ? Math.min(Math.max(Math.trunc(rawOffset), 0), Number.MAX_SAFE_INTEGER)
+        : 0;
+
+    const items = await URL.listUrls({
+        ownerUid: req.user.uid,
+        limit,
+        offset,
+    });
+
+    return res.json({
+        limit,
+        offset,
+        count: items.length,
+        urls: items.map((item) => ({
+            ...item,
+            shortUrl: buildShortUrl(req, item.shortId),
+        })),
+    });
+}
+
+async function handleDeleteShortURL(req, res) {
+    const { shortId } = req.params;
+    if (!shortId || shortId.includes("\0")) {
+        return res.status(404).json({ error: "Short URL not found" });
+    }
+
+    const deleted = await URL.deleteShortUrl(shortId, req.user.uid);
+    if (!deleted) {
+        return res.status(404).json({ error: "Short URL not found" });
+    }
+
+    urlCache.delete(shortId);
+    return res.json({ deleted: true, id: shortId });
+}
+
 module.exports = {
     handlegenerateNEWShortURL: handleGenerateShortURL,
     handleGenerateShortURL,
     handleRedirect,
     handleGetAnalytics,
+    handleListUrls,
+    handleDeleteShortURL,
     urlCache,
 };

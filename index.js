@@ -47,8 +47,8 @@ function createApp() {
     app.use((req, res, next) => {
         const allowedOrigin = process.env.CORS_ORIGIN || "*";
         res.set("Access-Control-Allow-Origin", allowedOrigin);
-        res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        res.set("Access-Control-Allow-Headers", "Content-Type");
+        res.set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+        res.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
         res.set("X-Content-Type-Options", "nosniff");
         res.set("Referrer-Policy", "no-referrer-when-downgrade");
 
@@ -83,13 +83,23 @@ function createApp() {
         res.sendFile(path.join(__dirname, "public", "dashboard.html"));
     });
 
+    app.get("/login", (req, res) => {
+        const loginFile = path.join(__dirname, "public", "login.html");
+        if (fs.existsSync(loginFile)) {
+            return res.sendFile(loginFile);
+        }
+        return res.status(404).json({ error: "Route not found" });
+    });
+
     app.get("/api", (req, res) => {
         res.json({
             name: "Link URL Shortener",
             status: "ok",
             endpoints: {
                 shorten: "POST /url",
+                list: "GET /url",
                 analytics: "GET /url/analytics/:shortId",
+                delete: "DELETE /url/:shortId",
                 redirect: "GET /:shortId",
                 health: "GET /health",
             },

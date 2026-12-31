@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -73,10 +73,18 @@
             <span class="material-symbols-outlined text-[18px]">analytics</span>
             <span>Analytics</span>
           </button>
+          <button id="nav-profile" type="button" class="nav-btn flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium text-light-on-surface-variant dark:text-[#A1A1AA] hover:bg-light-surface-container-low dark:hover:bg-[#27272F]">
+            <span class="material-symbols-outlined text-[18px]">account_circle</span>
+            <span>Profile</span>
+          </button>
         </nav>
       </div>
 
-      <div class="flex flex-row lg:flex-col items-center lg:items-stretch justify-between gap-3 px-4 py-3 lg:p-5 border-t border-light-outline-variant dark:border-[#2E2E38]">
+      <div class="flex flex-wrap lg:flex-col items-center lg:items-stretch justify-between gap-3 px-4 py-3 lg:p-5 border-t border-light-outline-variant dark:border-[#2E2E38] min-w-0">
+        <div id="user-panel" class="hidden flex items-center justify-between gap-2 text-xs px-3 py-2 rounded-md bg-light-surface-container-low dark:bg-[#1F1F26] min-w-0 max-w-full overflow-hidden">
+          <span id="user-email" class="min-w-0 flex-1 truncate text-light-on-surface dark:text-[#F4F4F5] font-medium"></span>
+          <button id="sign-out-btn" type="button" class="shrink-0 text-light-error hover:underline font-medium">Sign out</button>
+        </div>
         <div id="health-pill" class="flex items-center gap-2 lg:justify-between text-xs px-3 py-2 rounded-md bg-light-surface-container-low dark:bg-[#1F1F26]">
           <span class="text-light-on-surface-variant dark:text-[#A1A1AA]">Database</span>
           <span id="health-status" class="font-medium text-light-on-surface-variant">Checking...</span>
@@ -93,8 +101,13 @@
       <!-- Toast -->
       <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium bg-[#18181B] text-white dark:bg-[#F4F4F5] dark:text-[#18181B]"></div>
 
+      <!-- Auth Gate -->
+      <div id="auth-loading" class="py-16 text-center text-sm text-light-on-surface-variant dark:text-[#A1A1AA]">
+        Checking authentication...
+      </div>
+
       <!-- Dashboard View -->
-      <section id="view-dashboard" class="space-y-6">
+      <section id="view-dashboard" class="hidden space-y-6">
         <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
             <h1 class="text-2xl font-semibold tracking-tight">Shorten &amp; Manage Links</h1>
@@ -258,9 +271,46 @@
           </div>
         </div>
       </section>
+
+      <!-- Profile View -->
+      <section id="view-profile" class="hidden space-y-6">
+        <header>
+          <h1 class="text-2xl font-semibold tracking-tight">Profile</h1>
+          <p class="text-sm text-light-on-surface-variant dark:text-[#A1A1AA]">Your Google account details for Linkly.</p>
+        </header>
+
+        <div class="bg-light-surface-container-lowest dark:bg-[#18181D] border border-light-outline-variant dark:border-[#2E2E38] rounded-xl p-6 shadow-sm max-w-xl space-y-5">
+          <div class="flex items-center gap-4">
+            <img id="profile-avatar" alt="Profile avatar" class="hidden w-14 h-14 rounded-full object-cover border border-light-outline-variant dark:border-[#2E2E38]" />
+            <span id="profile-initial" class="w-14 h-14 rounded-full bg-light-primary text-white flex items-center justify-center text-lg font-semibold">U</span>
+            <div class="min-w-0">
+              <div id="profile-name" class="text-lg font-semibold truncate">User</div>
+              <div id="profile-email" class="text-sm text-light-on-surface-variant dark:text-[#A1A1AA] truncate"></div>
+            </div>
+          </div>
+
+          <div class="border-t border-light-outline-variant dark:border-[#2E2E38] pt-4 space-y-2 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-light-on-surface-variant dark:text-[#A1A1AA]">Account ID</span>
+              <span id="profile-uid" class="font-mono truncate"></span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-light-on-surface-variant dark:text-[#A1A1AA]">Provider</span>
+              <span class="font-medium">Google</span>
+            </div>
+          </div>
+
+          <div class="pt-2">
+            <button id="profile-sign-out-btn" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-light-error-container text-light-on-error-container text-sm font-medium hover:opacity-90">
+              <span class="material-symbols-outlined text-[18px]">logout</span>
+              <span>Sign out</span>
+            </button>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 
-  <script src="/app.js"></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

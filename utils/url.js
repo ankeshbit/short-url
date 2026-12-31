@@ -6,11 +6,14 @@ const RESERVED_IDS = new Set([
     "api",
     "dashboard",
     "dashboard.html",
+    "login",
+    "login.html",
     "health",
     "favicon.ico",
     "robots.txt",
     "index.html",
     "app.js",
+    "firebase-config.js",
 ]);
 const CUSTOM_ID_REGEX = /^[a-zA-Z0-9_-]{3,32}$/;
 const MAX_URL_LENGTH = 2048;

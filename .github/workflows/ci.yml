@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        node-version: [22, 24]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+
+  schema-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_throwaway_password
+          POSTGRES_DB: short_url_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Apply schema.sql twice (fresh and existing database)
+        env:
+          DATABASE_URL: postgresql://postgres:ci_throwaway_password@localhost:5432/short_url_ci
+        run: |
+          node -e '
+            const { connectToNeon, ensureSchema, disconnectNeon } = require("./connector");
+            (async () => {
+              await connectToNeon(process.env.DATABASE_URL);
+              console.log("First schema.sql apply succeeded.");
+              await ensureSchema();
+              console.log("Second schema.sql apply succeeded.");
+              await disconnectNeon();
+            })().catch((err) => {
+              console.error(err);
+              process.exit(1);
+            });
+          '

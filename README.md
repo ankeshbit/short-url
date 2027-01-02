@@ -1,5 +1,7 @@
 # Linkly — URL Shortener
 
+[![CI](https://github.com/ankeshbit/short-url/actions/workflows/ci.yml/badge.svg)](https://github.com/ankeshbit/short-url/actions/workflows/ci.yml)
+
 A URL shortener built with Express 5, Neon Postgres, and Firebase Google authentication.
 
 ## What It Does
@@ -34,3 +36,8 @@ A URL shortener built with Express 5, Neon Postgres, and Firebase Google authent
    - `FIREBASE_PROJECT_ID` — Firebase project ID
    - `BASE_URL` — your Render URL (e.g. `https://short-url-kn6b.onrender.com`)
 4. Add your Render domain under **Firebase Console → Authentication → Settings → Authorized domains**.
+
+## CI/CD
+
+- **CI (GitHub Actions):** Runs on every push and pull request to `main`, testing on Node 22 and 24 (`npm ci`, `npm test`, `npm audit --omit=dev --audit-level=high`) and applying `schema.sql` twice against an ephemeral Postgres container.
+- **CD (Render):** Render automatically builds and deploys from `main`.

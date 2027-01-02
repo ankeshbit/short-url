@@ -4,7 +4,7 @@ const express = require("express");
 const connector = require("./connector");
 const urlRoute = require("./routes/url");
 const { handleRedirect } = require("./controllers/url");
-const { handleCreateContactMessage } = require("./controllers/contact");
+const { createContactHandler } = require("./controllers/contact");
 const { createRateLimiter } = require("./utils/rateLimiter");
 
 const envPath = path.join(__dirname, ".env");
@@ -65,10 +65,11 @@ function createApp() {
 
     app.use(express.static(path.join(__dirname, "public")));
 
-    const contactLimiter = createRateLimiter({
+    const contactAttemptLimiter = createRateLimiter({
         windowMs: 60 * 60 * 1000,
-        maxRequests: 5,
+        maxRequests: 30,
     });
+    const handleCreateContactMessage = createContactHandler();
 
     app.get("/dashboard", (req, res) => {
         res.sendFile(path.join(__dirname, "public", "dashboard.html"));
@@ -86,7 +87,7 @@ function createApp() {
         res.sendFile(path.join(__dirname, "public", "contact.html"));
     });
 
-    app.post("/api/contact", contactLimiter, handleCreateContactMessage);
+    app.post("/api/contact", contactAttemptLimiter, handleCreateContactMessage);
 
     app.get("/api", (req, res) => {
         res.json({

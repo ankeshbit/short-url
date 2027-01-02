@@ -514,6 +514,20 @@ describe("Express API endpoints", () => {
         assert.deepEqual(sqlParams, ["uid-alice", 10, 0, "%100\\%\\_test%"]);
     });
 
+    it("strips NUL bytes from GET /url?q=...", async () => {
+        let capturedQ = null;
+        URLModel.listUrls = async ({ q }) => {
+            capturedQ = q;
+            return [];
+        };
+
+        const res = await fetch(`${baseUrl}/url?q=abc%00def`, {
+            headers: authHeaders("token-alice"),
+        });
+        assert.equal(res.status, 200);
+        assert.equal(capturedQ, "abcdef");
+    });
+
     it("GET /contact serves contact page and POST /api/contact validates, stores, blocks bots, and rate limits", async () => {
         const pageRes = await fetch(`${baseUrl}/contact`);
         assert.equal(pageRes.status, 200);
@@ -541,11 +555,13 @@ describe("Express API endpoints", () => {
         assert.equal(botRes.status, 201);
         assert.equal(savedPayload, null);
 
-        // Invalid inputs -> 400 (4 requests, staying within 5/hr on baseUrl)
+        // Invalid inputs (including NUL bytes) -> 400
         const invalidCases = [
             { name: " ", email: "a@b.com", subject: "Hi", message: "Hello" },
             { name: "Alice", email: "not-an-email", subject: "Hi", message: "Hello" },
             { name: "a".repeat(101), email: "a@b.com", subject: "Hi", message: "Hello" },
+            { name: "Alice\0", email: "a@b.com", subject: "Hi", message: "Hello" },
+            { name: "Alice", email: "a@b.com", subject: "Hi", message: "Hello\0world" },
             { name: "Alice", email: "a@b.com", subject: "Hi", message: "m".repeat(2001) },
         ];
         for (const badBody of invalidCases) {
@@ -557,9 +573,20 @@ describe("Express API endpoints", () => {
             assert.equal(badRes.status, 400);
         }
 
-        // Valid message -> trims and saves (note: invalid/honeypot above also consumed 6? Wait: invalid/honeypot count against IP rate limit! Use a fresh server instance to test exact 5/hour limit cleanly)
+        // Invalid & honeypot attempts must NOT consume the 5/hour saved-message quota
         const { server: freshServer, baseUrl: freshBase } = await startTestServer();
         try {
+            // Send 6 invalid attempts first
+            for (let i = 0; i < 6; i++) {
+                const badRes = await fetch(`${freshBase}/api/contact`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name: "", email: "bad", subject: "", message: "" }),
+                });
+                assert.equal(badRes.status, 400);
+            }
+
+            // All 5 valid messages still succeed
             for (let i = 0; i < 5; i++) {
                 const okRes = await fetch(`${freshBase}/api/contact`, {
                     method: "POST",
@@ -581,7 +608,7 @@ describe("Express API endpoints", () => {
                 message: "Hello there!",
             });
 
-            // 6th request within an hour -> 429
+            // 6th saved message within an hour -> 429
             const limitedRes = await fetch(`${freshBase}/api/contact`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -595,6 +622,27 @@ describe("Express API endpoints", () => {
             assert.equal(limitedRes.status, 429);
         } finally {
             await new Promise((resolve) => freshServer.close(resolve));
+        }
+
+        // Attempt limiter blocks after 30 attempts per hour even if invalid
+        const { server: spamServer, baseUrl: spamBase } = await startTestServer();
+        try {
+            for (let i = 0; i < 30; i++) {
+                const r = await fetch(`${spamBase}/api/contact`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name: "", email: "bad", subject: "", message: "" }),
+                });
+                assert.equal(r.status, 400);
+            }
+            const blocked = await fetch(`${spamBase}/api/contact`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: "", email: "bad", subject: "", message: "" }),
+            });
+            assert.equal(blocked.status, 429);
+        } finally {
+            await new Promise((resolve) => spamServer.close(resolve));
         }
     });
 });

@@ -1,7 +1,7 @@
 /**
- * Simple sliding-window in-memory rate limiter per client IP.
+ * Sliding-window in-memory counter per key, with periodic cleanup.
  */
-function createRateLimiter({ windowMs = 60_000, maxRequests = 60 } = {}) {
+function createQuotaLimiter({ windowMs = 60_000, maxRequests = 60 } = {}) {
     const hits = new Map();
 
     const cleanupTimer = setInterval(() => {
@@ -17,28 +17,60 @@ function createRateLimiter({ windowMs = 60_000, maxRequests = 60 } = {}) {
         cleanupTimer.unref();
     }
 
-    return function rateLimitMiddleware(req, res, next) {
-        const key = req.ip || req.socket?.remoteAddress || "unknown";
+    function getEntry(key) {
         const now = Date.now();
-
-        let entry = hits.get(key);
+        const entry = hits.get(key);
         if (!entry || now > entry.resetAt) {
+            return null;
+        }
+        return entry;
+    }
+
+    function isAllowed(key) {
+        const entry = getEntry(key);
+        return !entry || entry.count < maxRequests;
+    }
+
+    function record(key) {
+        const now = Date.now();
+        let entry = getEntry(key);
+        if (!entry) {
             entry = { count: 1, resetAt: now + windowMs };
             hits.set(key, entry);
-            return next();
+            return entry.count;
         }
-
         entry.count += 1;
-        if (entry.count > maxRequests) {
-            const retryAfterSec = Math.ceil((entry.resetAt - now) / 1000);
-            res.set("Retry-After", String(retryAfterSec));
+        return entry.count;
+    }
+
+    function retryAfterSeconds(key) {
+        const entry = getEntry(key);
+        if (!entry) return 0;
+        return Math.max(1, Math.ceil((entry.resetAt - Date.now()) / 1000));
+    }
+
+    return {
+        isAllowed,
+        record,
+        retryAfterSeconds,
+    };
+}
+
+function createRateLimiter({ windowMs = 60_000, maxRequests = 60 } = {}) {
+    const limiter = createQuotaLimiter({ windowMs, maxRequests });
+
+    return function rateLimitMiddleware(req, res, next) {
+        const key = req.ip || req.socket?.remoteAddress || "unknown";
+        if (!limiter.isAllowed(key)) {
+            res.set("Retry-After", String(limiter.retryAfterSeconds(key)));
             return res.status(429).json({
                 error: "Too many requests, please try again later",
             });
         }
 
+        limiter.record(key);
         return next();
     };
 }
 
-module.exports = { createRateLimiter };
+module.exports = { createRateLimiter, createQuotaLimiter };

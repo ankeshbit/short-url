@@ -20,7 +20,7 @@ function normalizeInputUrl(raw) {
     return `https://${trimmed}`;
 }
 
-export function initLinks({ showToast, copyText, onOpenAnalytics }) {
+export function initLinks({ showToast, copyText, onOpenAnalytics, onOpenQr }) {
     const state = {
         offset: 0,
         limit: 10,
@@ -42,6 +42,7 @@ export function initLinks({ showToast, copyText, onOpenAnalytics }) {
         createdShortUrl: document.getElementById("created-short-url"),
         createdTargetUrl: document.getElementById("created-target-url"),
         createdCopyBtn: document.getElementById("created-copy-btn"),
+        createdQrBtn: document.getElementById("created-qr-btn"),
         createdOpenBtn: document.getElementById("created-open-btn"),
 
         searchInput: document.getElementById("search-input"),
@@ -115,6 +116,14 @@ export function initLinks({ showToast, copyText, onOpenAnalytics }) {
             copyBtn.className = "px-2 py-1 rounded text-xs border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-surface-container-low dark:hover:bg-[#27272F]";
             copyBtn.textContent = "Copy";
 
+            const qrBtn = document.createElement("button");
+            qrBtn.type = "button";
+            qrBtn.setAttribute("data-action", "qr");
+            qrBtn.setAttribute("data-id", item.shortId || "");
+            qrBtn.setAttribute("data-url", item.shortUrl || "");
+            qrBtn.className = "px-2 py-1 rounded text-xs border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-surface-container-low dark:hover:bg-[#27272F]";
+            qrBtn.textContent = "QR";
+
             const analyticsBtn = document.createElement("button");
             analyticsBtn.type = "button";
             analyticsBtn.setAttribute("data-action", "analytics");
@@ -130,6 +139,7 @@ export function initLinks({ showToast, copyText, onOpenAnalytics }) {
             deleteBtn.textContent = "Delete";
 
             tdActions.appendChild(copyBtn);
+            tdActions.appendChild(qrBtn);
             tdActions.appendChild(analyticsBtn);
             tdActions.appendChild(deleteBtn);
 
@@ -193,6 +203,12 @@ export function initLinks({ showToast, copyText, onOpenAnalytics }) {
             els.createdOpenBtn.href = data.shortUrl;
             els.createdTargetUrl.textContent = `Redirects to: ${data.redirectURL}`;
             els.createdCopyBtn.onclick = () => copyText(data.shortUrl);
+            els.createdQrBtn.onclick = () =>
+                onOpenQr({
+                    shortId: data.id,
+                    shortUrl: data.shortUrl,
+                    triggerEl: els.createdQrBtn,
+                });
 
             els.shortenForm.reset();
             state.offset = 0;
@@ -213,6 +229,12 @@ export function initLinks({ showToast, copyText, onOpenAnalytics }) {
         const action = btn.dataset.action;
         if (action === "copy") {
             await copyText(btn.dataset.url);
+        } else if (action === "qr") {
+            onOpenQr({
+                shortId: btn.dataset.id,
+                shortUrl: btn.dataset.url,
+                triggerEl: btn,
+            });
         } else if (action === "analytics") {
             await onOpenAnalytics(btn.dataset.id);
         } else if (action === "delete") {

@@ -24,13 +24,13 @@
   <div class="min-h-screen flex flex-col lg:flex-row">
     <!-- Sidebar -->
     <aside class="lg:w-60 lg:shrink-0 bg-light-surface-container-lowest dark:bg-[#18181D] border-b lg:border-b-0 lg:border-r border-light-outline-variant dark:border-[#2E2E38] flex flex-col justify-between lg:min-h-screen lg:sticky lg:top-0">
-      <div class="p-4 lg:p-5 flex lg:flex-col items-center lg:items-stretch justify-between gap-4 lg:gap-6">
-        <a href="/" class="flex items-center gap-2.5 hover:opacity-90">
+      <div class="p-4 lg:p-5 flex flex-wrap lg:flex-nowrap lg:flex-col items-center lg:items-stretch justify-between gap-3 lg:gap-6">
+        <a href="/" class="flex items-center gap-2.5 hover:opacity-90 shrink-0">
           <img src="/logo.png" alt="Linkly logo" class="w-8 h-8 rounded-md object-contain shrink-0" />
           <span class="font-semibold text-base tracking-tight">Linkly</span>
         </a>
 
-        <nav class="flex lg:flex-col gap-1.5">
+        <nav class="w-full lg:w-auto flex flex-wrap lg:flex-col gap-1.5">
           <button id="nav-dashboard" type="button" class="nav-btn flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium bg-light-primary-container text-light-on-primary-container dark:bg-[#3B49DF]/20 dark:text-[#BDC2FF]">
             <span class="material-symbols-outlined text-[18px]">dashboard</span>
             <span>Dashboard</span>
@@ -132,10 +132,14 @@
               <a id="created-short-url" href="#" target="_blank" rel="noopener" class="block font-mono text-base font-medium text-light-primary dark:text-[#BDC2FF] hover:underline truncate"></a>
               <p id="created-target-url" class="text-xs text-light-on-surface-variant dark:text-[#A1A1AA] truncate"></p>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
               <button id="created-copy-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white dark:bg-[#18181D] border border-light-outline-variant dark:border-[#2E2E38] text-xs font-medium hover:bg-light-surface-container-low">
                 <span class="material-symbols-outlined text-[16px]">content_copy</span>
                 <span>Copy</span>
+              </button>
+              <button id="created-qr-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white dark:bg-[#18181D] border border-light-outline-variant dark:border-[#2E2E38] text-xs font-medium hover:bg-light-surface-container-low">
+                <span class="material-symbols-outlined text-[16px]">qr_code_2</span>
+                <span>QR</span>
               </button>
               <a id="created-open-btn" href="#" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-light-primary text-white text-xs font-medium hover:bg-[#2F3CC9]">
                 <span class="material-symbols-outlined text-[16px]">open_in_new</span>
@@ -295,6 +299,32 @@
     </main>
   </div>
 
+  <dialog id="qr-dialog" aria-labelledby="qr-dialog-title" class="p-0 w-[calc(100%-2rem)] max-w-sm m-auto rounded-xl bg-light-surface-container-lowest dark:bg-[#18181D] text-light-on-surface dark:text-[#F4F4F5] border border-light-outline-variant dark:border-[#2E2E38] shadow-xl backdrop:bg-black/50">
+    <div class="p-6 space-y-5">
+      <div class="text-center space-y-1">
+        <h2 id="qr-dialog-title" class="text-lg font-semibold tracking-tight">QR Code</h2>
+        <p id="qr-short-url" class="font-mono text-xs text-light-primary dark:text-[#BDC2FF] break-all"></p>
+      </div>
+
+      <div id="qr-error" class="hidden text-sm px-3.5 py-2.5 rounded-md bg-light-error-container text-light-on-error-container text-center"></div>
+
+      <div id="qr-preview-wrap" class="flex justify-center">
+        <div class="bg-white p-3 rounded-lg border border-light-outline-variant inline-flex items-center justify-center">
+          <canvas id="qr-canvas" class="w-56 h-56"></canvas>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2">
+        <button id="qr-close-btn" type="button" class="px-3.5 py-2 rounded-md border border-light-outline-variant dark:border-[#2E2E38] text-xs font-medium hover:bg-light-surface-container-low dark:hover:bg-[#27272F]">Close</button>
+        <button id="qr-download-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-light-primary hover:bg-[#2F3CC9] text-white text-xs font-medium disabled:opacity-50">
+          <span class="material-symbols-outlined text-[16px]">download</span>
+          <span>Download PNG</span>
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

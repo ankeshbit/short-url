@@ -2,6 +2,7 @@ import { fetchHealth } from "/js/api.js";
 import { hasValidFirebaseConfig, signOutUser, watchAuthState } from "/js/auth.js";
 import { initAnalytics } from "/js/analytics.js";
 import { initLinks } from "/js/links.js";
+import { initQrModal } from "/js/qr.js";
 import { bindThemeToggle } from "/js/theme.js";
 
 let isSignedIn = false;
@@ -111,6 +112,7 @@ function renderProfile(user) {
 bindThemeToggle(els.themeToggle);
 
 const analytics = initAnalytics();
+const qrModal = initQrModal();
 const links = initLinks({
     showToast,
     copyText,
@@ -118,6 +120,7 @@ const links = initLinks({
         switchView("analytics");
         await analytics.loadAnalytics(shortId);
     },
+    onOpenQr: (opts) => qrModal.openQrModal(opts),
 });
 
 els.navDashboard.addEventListener("click", () => switchView("dashboard"));

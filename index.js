@@ -4,6 +4,8 @@ const express = require("express");
 const connector = require("./connector");
 const urlRoute = require("./routes/url");
 const { handleRedirect } = require("./controllers/url");
+const { handleCreateContactMessage } = require("./controllers/contact");
+const { createRateLimiter } = require("./utils/rateLimiter");
 
 const envPath = path.join(__dirname, ".env");
 if (fs.existsSync(envPath) && typeof process.loadEnvFile === "function") {
@@ -63,6 +65,11 @@ function createApp() {
 
     app.use(express.static(path.join(__dirname, "public")));
 
+    const contactLimiter = createRateLimiter({
+        windowMs: 60 * 60 * 1000,
+        maxRequests: 5,
+    });
+
     app.get("/dashboard", (req, res) => {
         res.sendFile(path.join(__dirname, "public", "dashboard.html"));
     });
@@ -74,6 +81,12 @@ function createApp() {
         }
         return res.status(404).json({ error: "Route not found" });
     });
+
+    app.get("/contact", (req, res) => {
+        res.sendFile(path.join(__dirname, "public", "contact.html"));
+    });
+
+    app.post("/api/contact", contactLimiter, handleCreateContactMessage);
 
     app.get("/api", (req, res) => {
         res.json({

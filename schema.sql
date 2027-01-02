@@ -26,3 +26,12 @@ CREATE INDEX IF NOT EXISTS idx_urls_created_at
 
 CREATE INDEX IF NOT EXISTS idx_urls_owner_uid_created_at
     ON urls (owner_uid, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS contact_messages (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(254) NOT NULL,
+    subject VARCHAR(150) NOT NULL,
+    message TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

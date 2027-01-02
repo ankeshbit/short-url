@@ -4,6 +4,7 @@ const http = require("node:http");
 
 const connector = require("../connector");
 const URLModel = require("../models/url");
+const ContactModel = require("../models/contact");
 const { authService } = require("../middleware/auth");
 const { LRUCache } = require("../utils/cache");
 const {
@@ -70,6 +71,7 @@ describe("URL utilities", () => {
         assert.equal(validateCustomShortId("health").valid, false);
         assert.equal(validateCustomShortId("url").valid, false);
         assert.equal(validateCustomShortId("login").valid, false);
+        assert.equal(validateCustomShortId("contact").valid, false);
     });
 
     it("generates base62 short IDs of requested length", () => {
@@ -110,6 +112,7 @@ describe("Express API endpoints", () => {
     let origGetAnalytics;
     let origListUrls;
     let origDeleteShortUrl;
+    let origCreateContactMessage;
     let origIsConnected;
     let origVerifyFirebaseToken;
     let origQuery;
@@ -127,6 +130,7 @@ describe("Express API endpoints", () => {
         origGetAnalytics = URLModel.getAnalytics;
         origListUrls = URLModel.listUrls;
         origDeleteShortUrl = URLModel.deleteShortUrl;
+        origCreateContactMessage = ContactModel.createContactMessage;
         origIsConnected = connector.isConnected;
         origVerifyFirebaseToken = authService.verifyFirebaseToken;
         origQuery = connector.query;
@@ -153,6 +157,7 @@ describe("Express API endpoints", () => {
         URLModel.getAnalytics = origGetAnalytics;
         URLModel.listUrls = origListUrls;
         URLModel.deleteShortUrl = origDeleteShortUrl;
+        ContactModel.createContactMessage = origCreateContactMessage;
         connector.isConnected = origIsConnected;
         authService.verifyFirebaseToken = origVerifyFirebaseToken;
         connector.query = origQuery;
@@ -507,5 +512,89 @@ describe("Express API endpoints", () => {
         assert.match(sqlText, /WHERE owner_uid = \$1/);
         assert.match(sqlText, /ILIKE \$4/);
         assert.deepEqual(sqlParams, ["uid-alice", 10, 0, "%100\\%\\_test%"]);
+    });
+
+    it("GET /contact serves contact page and POST /api/contact validates, stores, blocks bots, and rate limits", async () => {
+        const pageRes = await fetch(`${baseUrl}/contact`);
+        assert.equal(pageRes.status, 200);
+        assert.match(pageRes.headers.get("content-type") || "", /text\/html/);
+
+        let savedPayload = null;
+        ContactModel.createContactMessage = async (payload) => {
+            savedPayload = payload;
+            return { id: 42, created_at: "2027-01-02T00:00:00.000Z" };
+        };
+
+        // Honeypot filled -> 201 without saving
+        savedPayload = null;
+        const botRes = await fetch(`${baseUrl}/api/contact`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                name: "Bot",
+                email: "bot@spam.test",
+                subject: "Buy now",
+                message: "Spam",
+                website: "https://spam.example",
+            }),
+        });
+        assert.equal(botRes.status, 201);
+        assert.equal(savedPayload, null);
+
+        // Invalid inputs -> 400 (4 requests, staying within 5/hr on baseUrl)
+        const invalidCases = [
+            { name: " ", email: "a@b.com", subject: "Hi", message: "Hello" },
+            { name: "Alice", email: "not-an-email", subject: "Hi", message: "Hello" },
+            { name: "a".repeat(101), email: "a@b.com", subject: "Hi", message: "Hello" },
+            { name: "Alice", email: "a@b.com", subject: "Hi", message: "m".repeat(2001) },
+        ];
+        for (const badBody of invalidCases) {
+            const badRes = await fetch(`${baseUrl}/api/contact`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(badBody),
+            });
+            assert.equal(badRes.status, 400);
+        }
+
+        // Valid message -> trims and saves (note: invalid/honeypot above also consumed 6? Wait: invalid/honeypot count against IP rate limit! Use a fresh server instance to test exact 5/hour limit cleanly)
+        const { server: freshServer, baseUrl: freshBase } = await startTestServer();
+        try {
+            for (let i = 0; i < 5; i++) {
+                const okRes = await fetch(`${freshBase}/api/contact`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        name: "  Alice  ",
+                        email: " alice@example.com ",
+                        subject: "  Question  ",
+                        message: "  Hello there!  ",
+                    }),
+                });
+                assert.equal(okRes.status, 201);
+            }
+
+            assert.deepEqual(savedPayload, {
+                name: "Alice",
+                email: "alice@example.com",
+                subject: "Question",
+                message: "Hello there!",
+            });
+
+            // 6th request within an hour -> 429
+            const limitedRes = await fetch(`${freshBase}/api/contact`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    name: "Alice",
+                    email: "alice@example.com",
+                    subject: "Another",
+                    message: "Too many",
+                }),
+            });
+            assert.equal(limitedRes.status, 429);
+        } finally {
+            await new Promise((resolve) => freshServer.close(resolve));
+        }
     });
 });

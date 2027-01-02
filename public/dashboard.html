@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Linkly — URL Shortener Dashboard</title>
+  <link rel="icon" type="image/png" href="/logo.png" />
   <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
   <script src="/js/tailwind-config.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -25,9 +26,7 @@
     <aside class="lg:w-60 lg:shrink-0 bg-light-surface-container-lowest dark:bg-[#18181D] border-b lg:border-b-0 lg:border-r border-light-outline-variant dark:border-[#2E2E38] flex flex-col justify-between lg:min-h-screen lg:sticky lg:top-0">
       <div class="p-4 lg:p-5 flex lg:flex-col items-center lg:items-stretch justify-between gap-4 lg:gap-6">
         <a href="/" class="flex items-center gap-2.5 hover:opacity-90">
-          <span class="w-8 h-8 rounded-md bg-light-primary text-white flex items-center justify-center">
-            <span class="material-symbols-outlined text-[18px]">link</span>
-          </span>
+          <img src="/logo.png" alt="Linkly logo" class="w-8 h-8 rounded-md object-contain shrink-0" />
           <span class="font-semibold text-base tracking-tight">Linkly</span>
         </a>
 
@@ -44,6 +43,10 @@
             <span class="material-symbols-outlined text-[18px]">account_circle</span>
             <span>Profile</span>
           </button>
+          <a href="/contact" class="flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium text-light-on-surface-variant dark:text-[#A1A1AA] hover:bg-light-surface-container-low dark:hover:bg-[#27272F]">
+            <span class="material-symbols-outlined text-[18px]">mail</span>
+            <span>Contact</span>
+          </a>
         </nav>
       </div>
 

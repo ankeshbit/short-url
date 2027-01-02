@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Linkly — Contact Us</title>
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script src="/js/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@300..600,0..1&display=block" rel="stylesheet" />
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-[#111115] text-light-on-surface dark:text-[#F4F4F5] font-sans antialiased min-h-screen flex flex-col">
+  <header class="bg-light-surface-container-lowest dark:bg-[#18181D] border-b border-light-outline-variant dark:border-[#2E2E38]">
+    <div class="max-w-5xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
+      <a href="/" class="flex items-center gap-2.5 hover:opacity-90">
+        <img src="/logo.png" alt="Linkly logo" class="w-8 h-8 rounded-md object-contain shrink-0" />
+        <span class="font-semibold text-base tracking-tight">Linkly</span>
+      </a>
+      <div class="flex items-center gap-3">
+        <a href="/" class="text-xs font-medium text-light-on-surface-variant dark:text-[#A1A1AA] hover:text-light-on-surface dark:hover:text-[#F4F4F5]">Home</a>
+        <a href="/dashboard" class="text-xs font-medium text-light-on-surface-variant dark:text-[#A1A1AA] hover:text-light-on-surface dark:hover:text-[#F4F4F5]">Dashboard</a>
+        <button id="theme-toggle" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-light-outline-variant dark:border-[#2E2E38] hover:bg-light-surface-container-low dark:hover:bg-[#27272F]">
+          <span class="material-symbols-outlined text-[16px]">dark_mode</span>
+          <span>Theme</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 flex items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-xl bg-light-surface-container-lowest dark:bg-[#18181D] border border-light-outline-variant dark:border-[#2E2E38] rounded-xl p-6 sm:p-8 shadow-sm space-y-6">
+      <div class="space-y-1.5">
+        <h1 class="text-2xl font-semibold tracking-tight">Contact Us</h1>
+        <p class="text-sm text-light-on-surface-variant dark:text-[#A1A1AA]">
+          Have a question, feedback, or issue? Send us a message below.
+        </p>
+      </div>
+
+      <form id="contact-form" class="space-y-4">
+        <!-- Honeypot field to catch simple spam bots -->
+        <div class="hidden" aria-hidden="true">
+          <label for="contact-website">Website</label>
+          <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="contact-name" class="block text-xs font-medium text-light-on-surface-variant dark:text-[#A1A1AA] mb-1.5">Name *</label>
+            <input id="contact-name" name="name" type="text" required maxlength="100" placeholder="Your name" class="w-full rounded-md border-light-outline-variant dark:border-[#2E2E38] dark:bg-[#1F1F26] text-sm focus:border-light-primary focus:ring-light-primary" />
+          </div>
+          <div>
+            <label for="contact-email" class="block text-xs font-medium text-light-on-surface-variant dark:text-[#A1A1AA] mb-1.5">Email *</label>
+            <input id="contact-email" name="email" type="email" required maxlength="254" placeholder="you@example.com" class="w-full rounded-md border-light-outline-variant dark:border-[#2E2E38] dark:bg-[#1F1F26] text-sm focus:border-light-primary focus:ring-light-primary" />
+          </div>
+        </div>
+
+        <div>
+          <label for="contact-subject" class="block text-xs font-medium text-light-on-surface-variant dark:text-[#A1A1AA] mb-1.5">Subject *</label>
+          <input id="contact-subject" name="subject" type="text" required maxlength="150" placeholder="How can we help?" class="w-full rounded-md border-light-outline-variant dark:border-[#2E2E38] dark:bg-[#1F1F26] text-sm focus:border-light-primary focus:ring-light-primary" />
+        </div>
+
+        <div>
+          <label for="contact-message" class="block text-xs font-medium text-light-on-surface-variant dark:text-[#A1A1AA] mb-1.5">Message *</label>
+          <textarea id="contact-message" name="message" required maxlength="2000" rows="5" placeholder="Write your message..." class="w-full rounded-md border-light-outline-variant dark:border-[#2E2E38] dark:bg-[#1F1F26] text-sm focus:border-light-primary focus:ring-light-primary"></textarea>
+          <p class="text-[11px] text-light-on-surface-variant dark:text-[#A1A1AA] mt-1">
+            Your name, email, subject, and message are stored so we can reply to you.
+          </p>
+        </div>
+
+        <div id="contact-error" class="hidden text-sm px-3.5 py-2.5 rounded-md bg-light-error-container text-light-on-error-container"></div>
+        <div id="contact-success" class="hidden text-sm px-3.5 py-2.5 rounded-md bg-success-container text-on-success-container dark:bg-[#14532D]/40 dark:text-[#86EFAC]"></div>
+
+        <div class="flex items-center justify-end">
+          <button id="contact-submit" type="submit" class="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-light-primary hover:bg-[#2F3CC9] text-white text-sm font-medium transition disabled:opacity-50">
+            <span class="material-symbols-outlined text-[18px]">send</span>
+            <span id="contact-submit-label">Send Message</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <script type="module">
+    import { bindThemeToggle } from "/js/theme.js";
+
+    bindThemeToggle(document.getElementById("theme-toggle"));
+
+    const form = document.getElementById("contact-form");
+    const submitBtn = document.getElementById("contact-submit");
+    const submitLabel = document.getElementById("contact-submit-label");
+    const errorBox = document.getElementById("contact-error");
+    const successBox = document.getElementById("contact-success");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorBox.classList.add("hidden");
+      successBox.classList.add("hidden");
+      submitBtn.disabled = true;
+      submitLabel.textContent = "Sending...";
+
+      const payload = {
+        name: form.name.value,
+        email: form.email.value,
+        subject: form.subject.value,
+        message: form.message.value,
+        website: form.website.value,
+      };
+
+      try {
+        const res = await fetch("/api/contact", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        const contentType = res.headers.get("content-type") || "";
+        const text = await res.text();
+        let data = null;
+        if (text && contentType.includes("application/json")) {
+          try {
+            data = JSON.parse(text);
+          } catch {
+            data = null;
+          }
+        }
+
+        if (!res.ok) {
+          throw new Error(
+            (data && data.error) ||
+              `Could not send message (${res.status}). Please try again.`
+          );
+        }
+
+        successBox.textContent = (data && data.message) || "Thanks! Your message has been sent.";
+        successBox.classList.remove("hidden");
+        form.reset();
+      } catch (err) {
+        errorBox.textContent = err.message || "Could not send message. Please try again.";
+        errorBox.classList.remove("hidden");
+      } finally {
+        submitBtn.disabled = false;
+        submitLabel.textContent = "Send Message";
+      }
+    });
+  </script>
+</body>
+</html>

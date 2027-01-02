@@ -71,21 +71,25 @@ function createContactHandler() {
         }
 
         const clientKey = req.ip || req.socket?.remoteAddress || "unknown";
-        if (!savedLimiter.isAllowed(clientKey)) {
+        if (!savedLimiter.tryAcquire(clientKey)) {
             res.set("Retry-After", String(savedLimiter.retryAfterSeconds(clientKey)));
             return res.status(429).json({
                 error: "Too many messages sent. Please try again later.",
             });
         }
 
-        const saved = await Contact.createContactMessage({
-            name: nameCheck.value,
-            email: emailCheck.value,
-            subject: subjectCheck.value,
-            message: messageCheck.value,
-        });
-
-        savedLimiter.record(clientKey);
+        let saved;
+        try {
+            saved = await Contact.createContactMessage({
+                name: nameCheck.value,
+                email: emailCheck.value,
+                subject: subjectCheck.value,
+                message: messageCheck.value,
+            });
+        } catch (err) {
+            savedLimiter.release(clientKey);
+            throw err;
+        }
 
         return res.status(201).json({
             ok: true,

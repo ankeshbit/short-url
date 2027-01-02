@@ -49,9 +49,29 @@ function createQuotaLimiter({ windowMs = 60_000, maxRequests = 60 } = {}) {
         return Math.max(1, Math.ceil((entry.resetAt - Date.now()) / 1000));
     }
 
+    function tryAcquire(key) {
+        if (!isAllowed(key)) {
+            return false;
+        }
+        record(key);
+        return true;
+    }
+
+    function release(key) {
+        const entry = getEntry(key);
+        if (!entry) return;
+        if (entry.count <= 1) {
+            hits.delete(key);
+        } else {
+            entry.count -= 1;
+        }
+    }
+
     return {
         isAllowed,
         record,
+        tryAcquire,
+        release,
         retryAfterSeconds,
     };
 }

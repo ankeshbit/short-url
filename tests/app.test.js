@@ -644,5 +644,81 @@ describe("Express API endpoints", () => {
         } finally {
             await new Promise((resolve) => spamServer.close(resolve));
         }
+
+        // Concurrent requests: 20 parallel requests -> at most 5 saved, and failed inserts release their slot
+        const { server: concServer, baseUrl: concBase } = await startTestServer();
+        try {
+            let savedCount = 0;
+            ContactModel.createContactMessage = async () => {
+                await new Promise((r) => setTimeout(r, 20));
+                savedCount += 1;
+                return { id: savedCount, created_at: "2027-01-02T00:00:00.000Z" };
+            };
+
+            const responses = await Promise.all(
+                Array.from({ length: 20 }, (_, i) =>
+                    fetch(`${concBase}/api/contact`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            name: `User ${i}`,
+                            email: `user${i}@example.com`,
+                            subject: "Parallel",
+                            message: "Testing concurrency",
+                        }),
+                    })
+                )
+            );
+
+            const statuses = responses.map((r) => r.status);
+            assert.equal(statuses.filter((s) => s === 201).length, 5);
+            assert.equal(statuses.filter((s) => s === 429).length, 15);
+            assert.equal(savedCount, 5);
+        } finally {
+            await new Promise((resolve) => concServer.close(resolve));
+        }
+
+        // Failed DB insert releases the reserved slot
+        const { server: failServer, baseUrl: failBase } = await startTestServer();
+        try {
+            let shouldFail = true;
+            ContactModel.createContactMessage = async () => {
+                if (shouldFail) {
+                    throw new Error("Transient DB error");
+                }
+                return { id: 1, created_at: "2027-01-02T00:00:00.000Z" };
+            };
+
+            for (let i = 0; i < 5; i++) {
+                const errRes = await fetch(`${failBase}/api/contact`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        name: "Alice",
+                        email: "alice@example.com",
+                        subject: "Hi",
+                        message: "Fail test",
+                    }),
+                });
+                assert.equal(errRes.status, 500);
+            }
+
+            shouldFail = false;
+            for (let i = 0; i < 5; i++) {
+                const okRes = await fetch(`${failBase}/api/contact`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        name: "Alice",
+                        email: "alice@example.com",
+                        subject: "Hi",
+                        message: "Recovered test",
+                    }),
+                });
+                assert.equal(okRes.status, 201);
+            }
+        } finally {
+            await new Promise((resolve) => failServer.close(resolve));
+        }
     });
 });
